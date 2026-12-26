@@ -25,6 +25,8 @@ in Dutch.
 - `migrations/NNNN_name.php` — database changes, applied automatically on the first request
   after a deploy (`includes/migrations.php`, table `schema_migrations`).
 - `includes/inventory.php` + `modules/inventory/` — stocktaking rounds; a round never changes an asset by itself.
+- `includes/import.php` — CSV import: `planImportRow()` decides per row (new, update, same, error), nothing is stored before the last step.
+- `includes/labelling.php` + `modules/labels/stick.php` — scan the serial number, set the room, print a label. Has its own camera loop: html5-qrcode reads a copy as small as the picture on screen, too coarse for small barcodes.
 - `includes/service.php` + `modules/loans/`, `modules/issues/` — loans and fault reports/repairs. `modules/issues/report.php`
   works without logging in when `companies.public_reports` is on: it must never show anything about the asset.
 - `cron.php` + `includes/reminders.php` — daily task of the hosting, e-mail reminders. `ASSETTRACK_MAIL_DIR` writes

@@ -233,13 +233,28 @@ Heb je al een lijst in Excel? Importeer die dan in één keer.
 - Sla op als **CSV** (puntkomma of komma als scheidingsteken). Zowel "CSV UTF-8" als
   gewone "CSV" uit Excel werkt; accenten zoals in *Conciërge* blijven goed.
 - Datums als **DD-MM-JJJJ**, bijvoorbeeld 15-08-2024.
-- Maximaal 500 rijen en 2 MB per bestand; splits grotere lijsten op.
+- Maximaal 2000 rijen en 2 MB per bestand; splits grotere lijsten op.
 - Laat het assetnummer leeg voor automatische nummering.
 - Op het importscherm kun je een voorbeeldbestand downloaden (**import_template.csv**).
 
+## Lijsten uit Intune en Google Workspace
+
+Deze lijsten kun je direct gebruiken. AssetTrack herkent de kolommen, het scheidingsteken en de datums.
+
+- **Google Workspace (Chromebooks):** ga in de beheerdersconsole naar *Apparaten → Chrome → Apparaten*, kies de
+  organisatie-eenheid van de school en klik op **Exporteren**.
+- **Intune (Windows):** ga naar *Apparaten → Alle apparaten* en klik op **Exporteren**. Je krijgt een zip-bestand; pak
+  dat eerst uit. Alleen kolommen die in het overzicht aanstaan, komen mee. Zorg dat *Serienummer*, *Fabrikant* en
+  *Model* erbij staan.
+
+Importeer per school, want elk bestand gaat naar één locatie. Namen van gebruikers worden niet vanzelf overgenomen.
+
+> **Tip:** open de lijst liever niet eerst in Excel. Excel kan serienummers veranderen, bijvoorbeeld door nullen vooraan
+> weg te laten.
+
 ## Stap 1 — Uploaden
 
-Kies de locatie waar de apparaten bij horen, het bestand en het scheidingsteken.
+Kies de locatie waar de apparaten bij horen en het bestand. Het scheidingsteken wordt vanzelf herkend.
 
 ![Importeren: uploaden](img/13-import-upload.png){width=100%}
 
@@ -249,17 +264,32 @@ Je ziet de eerste rijen van je bestand. Kolommen met een bekende naam, zoals *Me
 *Lokaal*, zijn al gekoppeld. Controleer dat en kies bij de andere kolommen zelf een veld, of
 laat **Niet importeren** staan. Ook eigen velden staan in de lijst.
 
+Onder de kolommen kies je nog twee dingen:
+
+- **Nieuwe apparaten:** de soort en status voor rijen waarbij dat niet in het bestand staat.
+- **Apparaten die al in AssetTrack staan**, herkend aan het serienummer:
+
+| Keuze | Wat er gebeurt |
+|---|---|
+| Alleen lege velden aanvullen | Wat je zelf hebt ingevuld, blijft staan. |
+| Gegevens uit het bestand overnemen | Andere waarden worden vervangen. |
+| Overslaan | Er verandert niets aan bestaande apparaten. |
+
+Een lege cel wist nooit iets. Staat een apparaat bij een andere locatie, dan blijft het daar.
+
 ![Importeren: kolommen koppelen](img/14-import-koppelen.png){width=100%}
 
 ## Stap 3 — Controleren en importeren
 
 AssetTrack controleert elke rij voordat er iets wordt opgeslagen:
 
-- **Geldig** — wordt geïmporteerd.
-- **Waarschuwing** — wordt geïmporteerd, maar er is iets aangepast of overgeslagen
-  (bijvoorbeeld een onleesbare datum).
-- **Fout** — wordt niet geïmporteerd, bijvoorbeeld omdat het serienummer of assetnummer
-  al bestaat, ook als het dubbel in hetzelfde bestand staat.
+- **Nieuw** — wordt toegevoegd.
+- **Bijwerken** — staat er al. Je ziet per veld de oude en de nieuwe waarde.
+- **Ongewijzigd** — staat er al en is hetzelfde.
+- **Fout** — wordt niet geïmporteerd, bijvoorbeeld omdat het serienummer dubbel in het bestand staat.
+
+Staat er een waarschuwing bij, dan gaat de rij wel mee, maar is er iets aangepast of overgeslagen (bijvoorbeeld een
+onleesbare datum).
 
 Tot dat moment is er nog niets opgeslagen. Klik op **Importeren** om de geldige rijen op te
 slaan. Nieuwe ruimtes en merken worden
@@ -292,6 +322,28 @@ code, dan opent AssetTrack direct de detailpagina van dat apparaat.
 
 Op de kleinste formaten (Dymo 11355, A4 65 per vel, Fichero) staan alleen het assetnummer
 en de code, zo groot mogelijk, zodat de code goed scanbaar blijft.
+
+## Scannen en labelen
+
+Handig als je langs de lokalen gaat om apparaten van een label te voorzien. Je scant de streepjescode van de
+fabrikant en print meteen het juiste label.
+
+![Scannen en labelen op een telefoon](img/51-scannen-labelen.png){width=35%}
+
+1. Kies **Labels** en klik op **Scannen en labelen**.
+2. Kies bij **Ik ben nu in** de ruimte waar je staat.
+3. Scan de streepjescode met het serienummer (vaak *S/N*), met de camera of een handscanner. Je kunt ook het
+   serienummer of een deel ervan (minstens 4 tekens) typen.
+4. Controleer het apparaat en klik op **Opslaan en label printen**. Het apparaat staat nu in deze ruimte.
+
+Heb je de labels al vooraf geprint, kies dan **Alleen opslaan** en plak het label met het nummer dat op het scherm staat.
+
+- **Staat het apparaat bij een andere locatie?** Dan kun je het verplaatsen naar de locatie waar je bent.
+- **Staat het er nog niet in?** Klik op **Toevoegen**. Serienummer en ruimte zijn dan al ingevuld.
+- **Loopt er een inventarisatieronde?** Dan telt het apparaat meteen mee; je hoeft het niet nog eens te scannen.
+
+Het formaat en de velden kies je onderaan bij **Label**. AssetTrack onthoudt dat op dit apparaat. Opent er geen label, sta
+dan pop-ups toe voor AssetTrack.
 
 > **Tip:** komt een label op zijn kant uit de printer, zet dan **Label 90° gedraaid
 > afdrukken** aan. AssetTrack onthoudt je laatste keuzes.
@@ -608,8 +660,8 @@ Het apparaat hoort bij een locatie waarvoor je geen rechten hebt. Vraag een behe
 dat klopt.
 
 **Mijn import geeft fouten.**
-Controleer of het serienummer of assetnummer niet al bestaat, of datums als DD-MM-JJJJ
-zijn ingevuld en of het juiste scheidingsteken is gekozen. Rijen met een waarschuwing
+Controleer of het serienummer of assetnummer niet dubbel voorkomt en of datums als DD-MM-JJJJ
+zijn ingevuld. Rijen met een waarschuwing
 worden wel geïmporteerd.
 
 **Een QR-code is niet te scannen.**

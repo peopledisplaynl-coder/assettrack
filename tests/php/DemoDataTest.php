@@ -19,3 +19,8 @@ test('demo import CSV has a BOM, a header and rows', function () {
     assertSame("\xEF\xBB\xBF", substr($csv, 0, 3));
     assertSame(11, count(array_filter(explode("\r\n", $csv))));
 });
+
+test('demo data: every serial number is unique', function () {
+    $serials = array_filter(array_column((new DemoData())->assets(), 'serial_number'));
+    assertSame(count($serials), count(array_unique($serials)));
+});

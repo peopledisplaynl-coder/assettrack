@@ -51,7 +51,7 @@ the same schema through `migrations/`. A PHP test compares both.
 | `select_location.php`, `switch_location.php` | Choose the active school/site |
 | `dashboard.php` | Totals, warnings, recent activity |
 | `modules/assets/` | List/search, add, edit, view, bulk edit, import (CSV), templates, relations, images, scanner, `scan.php` (QR target), search across locations |
-| `modules/labels/` | Label sheets/rolls with QR or barcode, PDF/print, PNG for pocket printers |
+| `modules/labels/` | Label sheets/rolls with QR or barcode, PDF/print, PNG for pocket printers; `stick.php` + `includes/labelling.php`: find a device by the manufacturer's barcode, set its room, print its label |
 | `modules/reports/` | 8 reports, column choice, CSV and PDF (FPDF in `includes/lib/fpdf/`) |
 | `modules/kb/` | Knowledge base |
 | `modules/users/` | Users, permissions, own profile |

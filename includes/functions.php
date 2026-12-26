@@ -507,7 +507,8 @@ function getUserAvatarUrl(?string $filename): ?string {
 }
 
 // Valideert één CSV rij zonder te importeren
-function validateAssetRow(array $data, int $locationId): array {
+/** @param array|null $existing the asset that this row updates, or null for a new asset */
+function validateAssetRow(array $data, int $locationId, ?array $existing = null): array {
     $errors   = [];
     $warnings = [];
 
@@ -542,18 +543,20 @@ function validateAssetRow(array $data, int $locationId): array {
     }
 
     // Valideer asset_number uniciteit
-    if (!empty($data['asset_number'])) {
+    if ($existing) {
+        unset($data['asset_number']);
+    } elseif (!empty($data['asset_number'])) {
         $existing = queryOne("SELECT id FROM assets WHERE asset_number = ?", [$data['asset_number']]);
         if ($existing) $errors[] = "Assetnummer bestaat al: " . $data['asset_number'];
     } else {
         // Leeg veld helemaal verwijderen, anders zet createAsset() hier NULL in
         // plaats van automatisch een nummer te genereren (asset_number is NOT NULL).
+        if (array_key_exists('asset_number', $data)) $warnings[] = "Assetnummer is leeg, wordt auto-gegenereerd";
         unset($data['asset_number']);
-        $warnings[] = "Assetnummer is leeg, wordt auto-gegenereerd";
     }
 
     // Valideer serienummer uniciteit (tegen reeds bestaande assets in de database)
-    if (!empty($data['serial_number'])) {
+    if (!$existing && !empty($data['serial_number'])) {
         $existingSerial = queryOne(
             "SELECT id, asset_number FROM assets WHERE serial_number = ?",
             [$data['serial_number']]
@@ -564,8 +567,8 @@ function validateAssetRow(array $data, int $locationId): array {
         }
     }
 
-    if (empty($data['brand']))  $warnings[] = 'Merk is leeg, wordt leeg gelaten.';
-    if (empty($data['model']))  $warnings[] = 'Model is leeg, wordt leeg gelaten.';
+    if (!$existing && empty($data['brand']))  $warnings[] = 'Merk is leeg, wordt leeg gelaten.';
+    if (!$existing && empty($data['model']))  $warnings[] = 'Model is leeg, wordt leeg gelaten.';
 
     // Ruimte: haal schone naam op (strip " | Locatie" suffix uit CSV)
     // CSV formaat: "Lokaal 3 | Noordvleugel" → schone naam = "Lokaal 3"
@@ -609,12 +612,15 @@ function validateAssetRow(array $data, int $locationId): array {
             if ($mapped) {
                 $warnings[] = "Status '{$data['status']}' herkend als '$mapped'.";
                 $data['status'] = $mapped;
+            } elseif ($existing) {
+                $warnings[] = "Onbekende status '{$data['status']}' (overgeslagen).";
+                unset($data['status']);
             } else {
                 $warnings[] = "Onbekende status '{$data['status']}', wordt 'Beschikbaar'.";
                 $data['status'] = 'Beschikbaar';
             }
         }
-    } else {
+    } elseif (!$existing) {
         $data['status'] = 'Beschikbaar';
     }
 

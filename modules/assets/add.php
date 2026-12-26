@@ -36,6 +36,12 @@ if ($templateId && empty($data)) {
     }
 }
 
+// Vanuit "Scannen en labelen": serienummer en ruimte staan al ingevuld en na het opslaan ga je terug
+$returnToStick = ($_GET['return'] ?? '') === 'stick';
+foreach (['serial_number', 'room'] as $field) {
+    if (is_string($_GET[$field] ?? null)) $data[$field] = mb_substr(trim($_GET[$field]), 0, 100);
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // CSRF check
     if (!verifyCsrfToken($_POST['csrf_token'] ?? '')) {
@@ -123,6 +129,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
             }
 
+            if ($returnToStick) {
+                $number = queryOne("SELECT asset_number FROM assets WHERE id = ?", [$assetId])['asset_number'];
+                header('Location: ' . BASE_URL . '/modules/labels/stick.php?code=' . urlencode($number));
+                exit;
+            }
             $success = 'Asset succesvol toegevoegd!';
             $data    = [];
         } catch (Exception $e) {
@@ -136,6 +147,7 @@ $brands     = getBrands();
 $types      = getAssetTypes();
 $statuses   = getAssetStatuses();
 $rooms      = getRoomsByLocation(getLocationId());
+if (!empty($data['room']) && !in_array($data['room'], array_column($rooms, 'name'), true)) $rooms[] = ['name' => $data['room']];
 $customFields = getActiveCustomFields();
 $customPosted = $_POST['custom'] ?? [];
 

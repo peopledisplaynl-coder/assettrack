@@ -78,6 +78,9 @@ final class DemoData
         return sprintf('02:5A:%02X:%02X:%02X:%02X', $this->rand(0, 255), ($n >> 8) & 0xff, $n & 0xff, $this->rand(0, 255));
     }
 
+    /** @var array<string, bool> */
+    private array $serials = [];
+
     private function serial(string $prefix): string
     {
         $chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -85,7 +88,11 @@ final class DemoData
         for ($i = 0; $i < 8; $i++) {
             $s .= $chars[$this->rand(0, strlen($chars) - 1)];
         }
-        return $s;
+        $serial = $s;
+        // The small random generator repeats itself: number the doubles, serial numbers must be unique
+        if (isset($this->serials[$serial])) $serial = substr($serial, 0, -3) . sprintf('%03d', count($this->serials));
+        $this->serials[$serial] = true;
+        return $serial;
     }
 
     /** @return string[] room names for a location */

@@ -4,6 +4,23 @@ Alle noemenswaardige wijzigingen in AssetTrack. Opmaak volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/), versies volgens
 [Semantic Versioning](https://semver.org/lang/nl/).
 
+## [4.7.0] - 2026-12-26
+
+### Toegevoegd
+- **Scannen en labelen** (bij Labels): scan de streepjescode met het serienummer van de fabrikant. AssetTrack zoekt
+  het apparaat op, zet het in de gekozen ruimte en print meteen het label. Een deel van het serienummer typen kan
+  ook. Staat het apparaat bij een andere locatie, dan kun je het verplaatsen; staat het er nog niet in, dan voeg je
+  het toe met het serienummer al ingevuld. Loopt er een inventarisatie, dan telt het apparaat meteen mee.
+- **Importeren uit Intune en Google Workspace**: de kolommen worden herkend, net als het scheidingsteken en de
+  datumnotaties. Soort en status zijn in één keer voor alle nieuwe apparaten te kiezen. Uitgeschreven Chromebooks
+  worden overgeslagen. Merknamen als "Dell Inc." en "LENOVO" worden gelijkgetrokken.
+- **Import werkt bestaande apparaten bij**, herkend aan het serienummer: alleen lege velden aanvullen, gegevens
+  overnemen of overslaan. Vooraf zie je per apparaat wat er verandert. Een lege cel wist nooit iets.
+
+### Gewijzigd
+- Importeren kan nu met 2000 rijen per bestand (was 500).
+- Op de labelpagina kun je ook op serienummer zoeken.
+
 ## [4.6.0] - 2026-12-25
 
 ### Toegevoegd

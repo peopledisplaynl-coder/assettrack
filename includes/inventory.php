@@ -111,6 +111,7 @@ function inventoryUnexpectedReason(array $item, array $round): string {
     if (empty($item['asset_id'])) return 'Asset is verwijderd';
     if ((int)$item['location_id'] !== (int)$round['location_id']) return 'Andere locatie';
     if ($item['status'] === 'Afgevoerd') return 'Staat als afgevoerd';
+    if ($round['room'] === null && $round['asset_type'] === null) return 'Na de start toegevoegd of verplaatst';
     return 'Andere ruimte of soort';
 }
 

@@ -42,7 +42,12 @@ include __DIR__ . '/../../templates/header.php';
 ?>
 <div class="page-header">
     <h1>Inventarisatie</h1>
-    <a href="<?= BASE_URL ?>/modules/assets/" class="btn btn-secondary">← Naar assets</a>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <?php if (hasPermission('print_labels') && hasPermission('edit_assets')): ?>
+        <a href="<?= BASE_URL ?>/modules/labels/stick.php" class="btn btn-secondary">🏷️ Scannen en labelen</a>
+        <?php endif; ?>
+        <a href="<?= BASE_URL ?>/modules/assets/" class="btn btn-secondary">← Naar assets</a>
+    </div>
 </div>
 
 <?php if (!empty($_GET['success'])): ?><div class="alert alert-success"><?= htmlspecialchars((string)$_GET['success']) ?></div><?php endif; ?>

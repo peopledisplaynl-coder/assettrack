@@ -55,6 +55,9 @@ if (!isLoggedIn() || !hasPermission('scan_assets')) {
     </div>
     <button class="btn btn-start" id="startBtn" onclick="startScanner()">▶ Scanner starten</button>
     <p class="hint">Richt de camera op een AssetTrack QR-code of streepjescode. De app detecteert hem automatisch.</p>
+    <?php if (hasPermission('print_labels') && hasPermission('edit_assets')): ?>
+    <a href="<?= BASE_URL ?>/modules/labels/stick.php" style="color:#93c5fd;font-size:0.9rem;">🏷️ Nog geen label? Scan het serienummer en print er een</a>
+    <?php endif; ?>
     <?php if (hasPermission('do_inventory')): ?>
     <a href="<?= BASE_URL ?>/modules/inventory/" style="color:#93c5fd;font-size:0.9rem;">📋 Een heel lokaal of hele school natellen? Naar Inventarisatie</a>
     <?php endif; ?>

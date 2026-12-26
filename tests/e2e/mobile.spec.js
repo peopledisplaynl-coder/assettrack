@@ -10,7 +10,7 @@ test('pages fit a phone screen', async ({ page }) => {
     '/modules/settings/index.php', '/modules/settings/appearance.php', '/modules/settings/asset_types.php', '/modules/settings/custom_fields.php',
     '/modules/settings/lists.php', '/modules/settings/system.php', '/modules/settings/locations.php?action=organisations',
     '/modules/settings/locations.php?action=locations', '/modules/settings/locations.php?action=rooms', '/modules/settings/backup.php', '/modules/settings/reminders.php',
-    '/modules/inventory/', '/modules/inventory/round.php?id=1', '/modules/settings/service.php',
+    '/modules/labels/', '/modules/labels/stick.php', '/modules/inventory/', '/modules/inventory/round.php?id=1', '/modules/settings/service.php',
     '/modules/loans/', '/modules/loans/loan.php?asset=1', '/modules/loans/return.php?id=2', '/modules/loans/receipt.php?id=2',
     '/modules/issues/', '/modules/issues/issue.php?id=1', '/modules/issues/report.php?id=1']) {
     await page.goto(path);

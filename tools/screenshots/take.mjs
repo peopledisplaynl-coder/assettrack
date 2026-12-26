@@ -177,6 +177,14 @@ const openAsset = async (page, search) => {
   }
   await page.locator('#invLog li').nth(2).waitFor();
   await shot(page, '44-inventarisatie-scannen');
+  // With an open round, so the page also shows that a device is counted
+  await go(page, '/modules/labels/stick.php');
+  await page.selectOption('#stRoom', { index: 3 });
+  await page.fill('#stCode', 'AT-00004'); await page.keyboard.press('Enter');
+  await page.locator('#stFound').waitFor();
+  await page.evaluate(() => scrollTo(0, 0));
+  await page.setViewportSize({ width: 390, height: 1100 });
+  await shot(page, '51-scannen-labelen');
   await browser.close();
 }
 

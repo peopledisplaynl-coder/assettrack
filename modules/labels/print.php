@@ -21,6 +21,9 @@ if (empty($ids)) {
 // (te lezen met oudere streepjescodescanners; die geven het assetnummer als tekst door)
 $codeType = ($_POST['code_type'] ?? 'qr') === 'barcode' ? 'barcode' : 'qr';
 
+// "Scannen en labelen" opens this page in its own window and prints at once.
+$autoPrint = isset($_POST['auto_print']);
+
 $showFields = [
     'show_asset_number' => true,
     'show_qr'           => true,
@@ -535,7 +538,11 @@ body { font-family: Arial, Helvetica, sans-serif; background:#f3f4f6; font-size:
         <?php endif; ?>
         <button type="submit" class="btn-pdf">📄 PDF exporteren</button>
     </form>
+    <?php if ($autoPrint): ?>
+    <button type="button" onclick="window.close()" class="btn-back">✕ Sluiten</button>
+    <?php else: ?>
     <a href="<?= BASE_URL ?>/modules/labels/" class="btn-back">← Terug</a>
+    <?php endif; ?>
     <span style="opacity:0.75;font-size:12px;">
         <?= count($assets) ?> label(s) —
         <?= count($pages) ?> pagina('s)
@@ -596,7 +603,12 @@ foreach ($pages as $pageAssets):
 </div>
 <?php endforeach; ?>
 
+<div id="codeError" class="toolbar" style="display:none;background:#991b1b;">De code op het label kon niet worden gemaakt, dus er wordt niets geprint. Controleer de internetverbinding en probeer het opnieuw.</div>
 <script>
+if (typeof <?= $codeType === 'barcode' ? 'JsBarcode' : 'QRCode' ?> === 'undefined') {
+    document.getElementById('codeError').style.display = 'flex';
+    throw new Error('Code library not loaded');
+}
 <?php if ($codeType === 'barcode'): ?>
 <?php
 $i = 0;
@@ -621,6 +633,13 @@ new QRCode(document.getElementById("code_<?= $i++ ?>"), {
     correctLevel: QRCode.CorrectLevel.M
 });
 <?php endforeach; ?>
+<?php endif; ?>
+<?php if ($autoPrint): ?>
+// Wait until the codes are drawn. Phones report "afterprint" too early, so only a computer closes by itself.
+window.addEventListener('load', () => setTimeout(() => {
+    if (matchMedia('(pointer: fine)').matches) window.addEventListener('afterprint', () => window.close());
+    window.print();
+}, 400));
 <?php endif; ?>
 </script>
 </body>

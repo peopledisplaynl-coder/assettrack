@@ -11,6 +11,7 @@ $step = (int)($_GET['step'] ?? 1);
 $userLocations = getUserLocations();
 $errors = [];
 $success = '';
+$canUpdate = hasPermission('edit_assets'); // may also change assets that already exist
 
 // Zorg dat sessie bestaat
 if (!isset($_SESSION['import_state'])) {
@@ -44,17 +45,19 @@ if ($step === 1) {
             if (empty($errors)) {
                 if (!isset($_FILES['csv_file']) || $_FILES['csv_file']['error'] !== UPLOAD_ERR_OK) {
                     $errors[] = 'Kies een CSV bestand.';
+                } elseif (strncmp((string)file_get_contents($_FILES['csv_file']['tmp_name'], false, null, 0, 4), "PK\x03\x04", 4) === 0) {
+                    $errors[] = 'Dit is een zip- of Excel-bestand. Pak een zip eerst uit en kies het CSV-bestand dat erin zit. Een Excel-bestand sla je eerst op als CSV.';
                 } else {
                     $file = $_FILES['csv_file'];
                     if ($file['size'] > 2 * 1024 * 1024) {
                         $errors[] = 'Maximale bestandsgrootte is 2MB.';
                     } else {
                         $mime = mime_content_type($file['tmp_name']);
-                        if (!in_array($mime, ['text/plain', 'text/csv', 'application/vnd.ms-excel'])) {
+                        if (!in_array($mime, ['text/plain', 'text/csv', 'application/csv', 'application/vnd.ms-excel'])) {
                             $errors[] = 'Kies een geldig CSV bestand.';
                         } else {
                             $content = file_get_contents($file['tmp_name']);
-                            $delimiter = $_POST['delimiter'] ?? ';';
+                            $delimiter = $_POST['delimiter'] ?? '';
 
                             // "CSV UTF-8" from Excel starts with a byte-order mark. Strip it,
                             // otherwise the first column name shows up as "\"Assetnummer\"".
@@ -74,6 +77,8 @@ if ($step === 1) {
                                     $content = $converted;
                                 }
                             }
+
+                            if (!in_array($delimiter, [';', ',', "\t"], true)) $delimiter = detectDelimiter($content);
 
                             // CSV parsen met fgetcsv() op een geheugenstream i.p.v. het bestand
                             // eerst zelf op "\n" op te knippen en dan per regel str_getcsv() aan
@@ -110,12 +115,13 @@ if ($step === 1) {
                             }
                             fclose($stream);
 
-                            if (count($csvData) > 500) {
-                                $errors[] = 'Maximaal 500 rijen mag geïmporteerd worden.';
+                            if (count($csvData) > 2000) {
+                                $errors[] = 'Maximaal 2000 rijen per bestand. Splits de lijst op, bijvoorbeeld per school.';
                             } else {
                                 if (empty($csvData)) {
                                     $errors[] = 'CSV bestand bevat geen gegevens.';
                                 } else {
+                                    $_SESSION['import_state'] = ['source' => detectImportSource($headers)];
                                     $_SESSION['import_state']['csv_data'] = $csvData;
                                     $_SESSION['import_state']['headers'] = $headers;
                                     $_SESSION['import_state']['delimiter'] = $delimiter;
@@ -161,6 +167,13 @@ elseif ($step === 2) {
                 $errors[] = 'Selecteer minstens één kolom om te importeren.';
             } else {
                 $_SESSION['import_state']['mapping'] = $mapping;
+                $mode = (string)($_POST['existing'] ?? 'skip');
+                $_SESSION['import_state']['mode'] = $canUpdate && in_array($mode, ['fill', 'overwrite'], true) ? $mode : 'skip';
+                $_SESSION['import_state']['skip_retired'] = isset($_POST['skip_retired']);
+                $_SESSION['import_state']['defaults'] = [
+                    'type'   => in_array($_POST['default_type'] ?? '', array_column(getAssetTypes(), 'name'), true) ? $_POST['default_type'] : '',
+                    'status' => in_array($_POST['default_status'] ?? '', getAssetStatuses(), true) ? $_POST['default_status'] : '',
+                ];
                 header('Location: ' . BASE_URL . '/modules/assets/import.php?step=3');
                 exit;
             }
@@ -182,6 +195,21 @@ elseif ($step === 3) {
     $customByKey = [];
     foreach (getActiveCustomFields() as $cf) $customByKey['custom_' . $cf['field_name']] = $cf;
 
+    $mode     = $_SESSION['import_state']['mode'] ?? 'skip';
+    $defaults = $_SESSION['import_state']['defaults'] ?? [];
+    $brands   = array_column(getBrands(), 'name');
+
+    // Chromebooks that were deprovisioned in Google are no longer in use
+    $retiredCount = 0;
+    if (!empty($_SESSION['import_state']['skip_retired'])) {
+        foreach ($_SESSION['import_state']['headers'] as $header) {
+            if (importKey($header) !== 'provisionstatus') continue;
+            $kept = array_filter($csvData, fn($row) => !str_starts_with(strtoupper(trim($row[$header] ?? '')), 'DEPROVISION'));
+            $retiredCount += count($csvData) - count($kept);
+            $csvData = $kept;
+        }
+    }
+
     // Valideer rijen (alleen valideren, er wordt nog niets opgeslagen)
     $customValues = [];
     $validationResults = [];
@@ -191,11 +219,20 @@ elseif ($step === 3) {
             if (strpos($assetField, 'custom_') === 0) continue;
             if (isset(IMPORT_FIELDS[$assetField])) $mappedData[$assetField] = $row[$csvCol] ?? '';
         }
-        $validationResults[$idx] = validateAssetRow($mappedData, $importLocationId);
+        $validationResults[$idx] = planImportRow($mappedData, $importLocationId, $mode, $defaults, $brands);
+        $existingCustom = $validationResults[$idx]['action'] !== 'new' && $validationResults[$idx]['valid']
+            ? getCustomFieldValues((int)$validationResults[$idx]['asset']['id']) : null;
         foreach ($mapping as $csvCol => $assetField) {
             if (!isset($customByKey[$assetField])) continue;
             [$value, $warning] = parseImportCustomValue($customByKey[$assetField], (string)($row[$csvCol] ?? ''));
-            if ($value !== null)   $customValues[$idx][(int)$customByKey[$assetField]['id']] = $value;
+            $fieldId = (int)$customByKey[$assetField]['id'];
+            if ($value !== null && $existingCustom !== null) {
+                $old = (string)($existingCustom[$fieldId] ?? '');
+                if ($old === $value || ($mode === 'fill' && $old !== '')) continue;
+                $validationResults[$idx]['action'] = 'update';
+                $validationResults[$idx]['custom_changes'][] = $customByKey[$assetField]['field_label'] . ': ' . ($old === '' ? 'leeg' : $old) . " → $value";
+            }
+            if ($value !== null) $customValues[$idx][$fieldId] = $value;
             if ($warning !== null) $validationResults[$idx]['warnings'][] = $warning;
         }
     }
@@ -216,10 +253,24 @@ elseif ($step === 3) {
         }
     }
 
+    $seen = []; // the same existing asset twice, e.g. once by serial number and once by asset number
+    foreach ($validationResults as $idx => $result) {
+        if (!$result['valid'] || !$result['asset']) continue;
+        $id = (int)$result['asset']['id'];
+        if (isset($seen[$id])) {
+            $validationResults[$idx]['valid']    = false;
+            $validationResults[$idx]['errors'][] = "Asset {$result['asset']['asset_number']} komt ook voor bij rij " . ($seen[$id] + 1) . ' in dit bestand.';
+        } else {
+            $seen[$id] = $idx;
+        }
+    }
+
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!verifyCsrfToken($_POST['csrf_token'] ?? '')) {
             $errors[] = 'Ongeldige CSRF token.';
         } else {
+            @set_time_limit(300);
+            $updatedCount  = 0;
             $importedCount = 0;
             $failedRows    = [];
             foreach ($csvData as $idx => $row) {
@@ -229,7 +280,22 @@ elseif ($step === 3) {
                 }
                 // Gebruik de reeds geparsede data uit de validatiestap
                 // (datums zijn al omgezet naar Y-m-d, status herkend, enz.)
-                $mappedData = $validationResults[$idx]['data'];
+                $plan = $validationResults[$idx];
+                if ($plan['action'] === 'same') continue;
+                if ($plan['action'] === 'update') {
+                    try {
+                        if ($plan['changes']) importUpdateAsset($plan['asset'], $plan['changes']);
+                        foreach ($customValues[$idx] ?? [] as $fieldId => $value) {
+                            execute("INSERT INTO custom_field_values (asset_id, field_id, value) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE value = ?",
+                                [(int)$plan['asset']['id'], $fieldId, $value, $value]);
+                        }
+                        $updatedCount++;
+                    } catch (Exception $e) {
+                        $failedRows[] = "Rij " . ($idx + 1) . ": " . $e->getMessage();
+                    }
+                    continue;
+                }
+                $mappedData = $plan['data'];
                 $result = importAssetFromRow($mappedData, $importLocationId);
                 if ($result['success']) {
                     $importedCount++;
@@ -242,8 +308,11 @@ elseif ($step === 3) {
                 }
             }
 
-            if ($importedCount > 0) {
-                $success = "$importedCount asset(s) succesvol geïmporteerd.";
+            if ($importedCount + $updatedCount > 0) {
+                $success = implode(', ', array_filter([
+                    $importedCount ? "$importedCount asset(s) toegevoegd" : '',
+                    $updatedCount ? "$updatedCount asset(s) bijgewerkt" : '',
+                ])) . '.';
                 if (!empty($failedRows)) {
                     $success .= ' (' . count($failedRows) . ' rij(en) mislukten alsnog tijdens het opslaan, zie hieronder.)';
                 }
@@ -305,10 +374,12 @@ include __DIR__ . '/../../templates/header.php';
         <p>Bereidt uw CSV bestand voor. Het bestand moet:</p>
         <ul>
             <li>Maximaal 2MB groot zijn</li>
-            <li>Maximaal 500 rijen bevatten (exclusief kopregels)</li>
+            <li>Maximaal 2000 rijen bevatten (zonder de kopregel)</li>
             <li>Een kopregels met kolomnamen hebben</li>
             <li>Gescheiden zijn door komma (,) of puntkomma (;)</li>
         </ul>
+        <p>Een lijst uit <strong>Intune</strong> of <strong>Google Workspace</strong> kun je direct gebruiken; de kolommen worden herkend.
+           Kies per bestand één locatie. Een zip uit Intune pak je eerst uit.</p>
 
         <hr style="margin:30px 0;">
 
@@ -333,6 +404,7 @@ include __DIR__ . '/../../templates/header.php';
             <div class="form-group">
                 <label>Scheidingsteken</label>
                 <select name="delimiter" class="form-control">
+                    <option value="">Automatisch herkennen</option>
                     <option value=";">Puntkomma (;)</option>
                     <option value=",">Komma (,)</option>
                 </select>
@@ -355,6 +427,11 @@ include __DIR__ . '/../../templates/header.php';
 <div class="card" style="margin-bottom:20px;">
     <div class="card-body">
         <h2>Stap 2: Kolomkoppeling</h2>
+        <?php $source = $_SESSION['import_state']['source'] ?? ''; ?>
+        <?php if ($source): ?>
+        <div class="alert alert-info">Herkend als lijst uit <strong><?= $source === 'google' ? 'Google Workspace (Chromebooks)' : 'Intune' ?></strong>.
+            Gegevens over gebruikers worden niet vanzelf gekoppeld.</div>
+        <?php endif; ?>
         <p>Kolommen met een bekende naam zijn al gekoppeld. Controleer de keuzes en vul aan waar nodig.</p>
 
         <div style="background:#f3f4f6;padding:15px;border-radius:8px;margin-bottom:20px;overflow-x:auto;">
@@ -410,6 +487,51 @@ include __DIR__ . '/../../templates/header.php';
                 <?php endforeach; ?>
             </div>
 
+            <?php
+            $isPost        = $_SERVER['REQUEST_METHOD'] === 'POST';
+            $defaultType   = $isPost ? (string)($_POST['default_type'] ?? '') : ($source === 'google' ? 'Chromebook' : '');
+            $defaultStatus = $isPost ? (string)($_POST['default_status'] ?? '') : 'Beschikbaar';
+            $existing      = $isPost ? (string)($_POST['existing'] ?? '') : 'fill';
+            $hasRetired    = in_array('provisionstatus', array_map('importKey', $_SESSION['import_state']['headers']), true);
+            ?>
+            <h3 style="margin:30px 0 10px;">Nieuwe apparaten</h3>
+            <p style="margin:0 0 12px;color:#6b7280;">Voor rijen waarbij dit niet in het bestand staat.</p>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:20px;">
+                <div class="form-group">
+                    <label for="defaultType">Soort</label>
+                    <select name="default_type" id="defaultType" class="form-control">
+                        <option value="">Leeg laten</option>
+                        <?php foreach (getAssetTypes() as $t): ?>
+                        <option <?= $t['name'] === $defaultType ? 'selected' : '' ?>><?= htmlspecialchars($t['name']) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="defaultStatus">Status</label>
+                    <select name="default_status" id="defaultStatus" class="form-control">
+                        <?php foreach (getAssetStatuses() as $status): ?>
+                        <option <?= $status === $defaultStatus ? 'selected' : '' ?>><?= htmlspecialchars($status) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+            </div>
+            <?php if ($hasRetired): ?>
+            <label style="display:flex;gap:8px;align-items:center;margin-top:10px;">
+                <input type="checkbox" name="skip_retired" value="1" <?= !$isPost || isset($_POST['skip_retired']) ? 'checked' : '' ?>>
+                Uitgeschreven Chromebooks (deprovisioned) overslaan
+            </label>
+            <?php endif; ?>
+
+            <?php if ($canUpdate): ?>
+            <h3 style="margin:30px 0 10px;">Apparaten die al in AssetTrack staan</h3>
+            <p style="margin:0 0 12px;color:#6b7280;">Herkend aan het serienummer, of anders aan het assetnummer. Een lege cel wist nooit iets.</p>
+            <?php foreach (['fill' => 'Alleen lege velden aanvullen', 'overwrite' => 'Gegevens uit het bestand overnemen', 'skip' => 'Overslaan'] as $value => $label): ?>
+            <label style="display:flex;gap:8px;align-items:center;margin-bottom:8px;">
+                <input type="radio" name="existing" value="<?= $value ?>" <?= $existing === $value ? 'checked' : '' ?>> <?= $label ?>
+            </label>
+            <?php endforeach; ?>
+            <?php endif; ?>
+
             <div style="margin-top:30px;display:flex;gap:10px;flex-wrap:wrap;">
                 <button type="submit" class="btn btn-primary">Controleren →</button>
                 <a href="<?= BASE_URL ?>/modules/assets/import.php?step=1" class="btn btn-secondary">← Terug</a>
@@ -421,43 +543,38 @@ include __DIR__ . '/../../templates/header.php';
 <!-- STAP 3: Validatie en import -->
 <?php elseif ($step === 3): ?>
 <?php
-$statsValid = 0;
+$counts = ['new' => 0, 'update' => 0, 'same' => 0, 'error' => 0];
 $statsWarnings = 0;
-$statsErrors = 0;
-
 foreach ($validationResults as $result) {
-    if ($result['valid'] && empty($result['warnings'])) {
-        $statsValid++;
-    } elseif ($result['valid'] && !empty($result['warnings'])) {
-        $statsWarnings++;
-    } else {
-        $statsErrors++;
-    }
+    $counts[$result['valid'] ? $result['action'] : 'error']++;
+    if ($result['valid'] && $result['action'] !== 'same' && $result['warnings']) $statsWarnings++;
 }
+$toImport = $counts['new'] + $counts['update'];
+$showOld  = fn($v) => $v === null || $v === '' ? 'leeg' : (string)$v;
 ?>
 <div class="card" style="margin-bottom:20px;">
     <div class="card-body">
         <h2>Stap 3: Validatie en import</h2>
+        <?php if ($retiredCount): ?>
+        <p><?= $retiredCount ?> uitgeschreven Chromebook(s) overgeslagen.</p>
+        <?php endif; ?>
 
-        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:15px;margin-bottom:30px;">
-            <div style="background:#d1fae5;padding:15px;border-radius:8px;border-left:4px solid #10b981;">
-                <div style="font-weight:600;font-size:1.5rem;color:#059669;"><?= $statsValid ?></div>
-                <div style="color:#047857;font-size:0.9rem;">Geldig</div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:15px;margin-bottom:30px;">
+            <?php foreach ([['new', 'Nieuw', '#d1fae5', '#047857'], ['update', 'Bijwerken', '#dbeafe', '#1e40af'],
+                            ['same', 'Ongewijzigd', '#f1f5f9', '#475569'], ['error', $mode === 'skip' ? 'Fout of overgeslagen' : 'Fouten', '#fee2e2', '#991b1b']] as [$key, $label, $bg, $color]): ?>
+            <div data-count="<?= $key ?>" style="background:<?= $bg ?>;color:<?= $color ?>;padding:15px;border-radius:8px;border-left:4px solid <?= $color ?>;">
+                <div style="font-weight:600;font-size:1.5rem;"><?= $counts[$key] ?></div>
+                <div style="font-size:0.9rem;"><?= $label ?></div>
             </div>
-            <div style="background:#fef3c7;padding:15px;border-radius:8px;border-left:4px solid #f59e0b;">
-                <div style="font-weight:600;font-size:1.5rem;color:#d97706;"><?= $statsWarnings ?></div>
-                <div style="color:#b45309;font-size:0.9rem;">Waarschuwingen</div>
-            </div>
-            <div style="background:#fee2e2;padding:15px;border-radius:8px;border-left:4px solid #ef4444;">
-                <div style="font-weight:600;font-size:1.5rem;color:#dc2626;"><?= $statsErrors ?></div>
-                <div style="color:#991b1b;font-size:0.9rem;">Fouten</div>
-            </div>
+            <?php endforeach; ?>
         </div>
 
         <div style="max-height:500px;overflow-y:auto;border:1px solid #e5e7eb;border-radius:8px;">
             <?php foreach ($validationResults as $idx => $result): ?>
             <div style="padding:12px;border-bottom:1px solid #f3f4f6;<?php
-                if ($result['valid'] && empty($result['warnings'])) {
+                if ($result['valid'] && $result['action'] === 'same') {
+                    echo 'background:#f8fafc;';
+                } elseif ($result['valid'] && empty($result['warnings'])) {
                     echo 'background:#f0fdf4;';
                 } elseif ($result['valid'] && !empty($result['warnings'])) {
                     echo 'background:#fffbeb;';
@@ -465,18 +582,30 @@ foreach ($validationResults as $result) {
                     echo 'background:#fef2f2;';
                 }
             ?>">
-                <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
+                <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;flex-wrap:wrap;">
                     <?php if ($result['valid'] && empty($result['warnings'])): ?>
                         <span style="display:inline-block;width:6px;height:6px;background:#10b981;border-radius:50%;"></span>
-                        <strong>Rij <?= $idx + 1 ?>: OK</strong>
+                        <strong>Rij <?= $idx + 1 ?>: <?= ['new' => 'nieuw', 'update' => 'bijwerken', 'same' => 'geen wijzigingen'][$result['action']] ?></strong>
                     <?php elseif ($result['valid'] && !empty($result['warnings'])): ?>
                         <span style="display:inline-block;width:6px;height:6px;background:#f59e0b;border-radius:50%;"></span>
-                        <strong>Rij <?= $idx + 1 ?>: Waarschuwing</strong>
+                        <strong>Rij <?= $idx + 1 ?>: <?= ['new' => 'nieuw', 'update' => 'bijwerken', 'same' => 'geen wijzigingen'][$result['action']] ?>, met waarschuwing</strong>
                     <?php else: ?>
                         <span style="display:inline-block;width:6px;height:6px;background:#ef4444;border-radius:50%;"></span>
                         <strong>Rij <?= $idx + 1 ?>: Fout</strong>
                     <?php endif; ?>
+                    <?php $d = $result['valid'] && $result['asset'] ? $result['asset'] : $result['data']; ?>
+                    <span style="color:#6b7280;font-size:0.85rem;"><?= htmlspecialchars(implode(' · ', array_filter([
+                        $d['asset_number'] ?? '', trim(($d['brand'] ?? '') . ' ' . ($d['model'] ?? '')), $d['serial_number'] ?? '']))) ?></span>
                 </div>
+
+                <?php if ($result['valid'] && ($result['changes'] || !empty($result['custom_changes']))): ?>
+                <div style="color:#1e40af;font-size:0.9rem;margin-bottom:6px;">
+                    <?php foreach ($result['changes'] as $field => $value): ?>
+                    <div><?= htmlspecialchars(IMPORT_FIELDS[$field] . ': ' . $showOld($result['asset'][$field]) . ' → ' . $value) ?></div>
+                    <?php endforeach; ?>
+                    <?php foreach ($result['custom_changes'] ?? [] as $line): ?><div><?= htmlspecialchars($line) ?></div><?php endforeach; ?>
+                </div>
+                <?php endif; ?>
 
                 <?php if (!empty($result['warnings'])): ?>
                 <div style="color:#92400e;font-size:0.9rem;margin-bottom:6px;">
@@ -499,8 +628,8 @@ foreach ($validationResults as $result) {
             <?php endforeach; ?>
         </div>
 
-        <?php if ($statsValid > 0 || $statsWarnings > 0): ?>
-        <?php if ($statsWarnings > 0 && $statsErrors === 0): ?>
+        <?php if ($toImport > 0): ?>
+        <?php if ($statsWarnings > 0 && $counts['error'] === 0): ?>
         <div class="alert alert-warning" style="margin-top:16px;">
             ⚠️ <strong><?= $statsWarnings ?> rijen hebben waarschuwingen</strong> maar kunnen wel worden geïmporteerd.
             Waarschuwingen zijn meldingen (bijv. ruimte niet gevonden, datum als tekst), geen blokkerende fouten.
@@ -508,7 +637,7 @@ foreach ($validationResults as $result) {
         <?php endif; ?>
         <form method="post" style="margin-top:12px;">
             <input type="hidden" name="csrf_token" value="<?= generateCsrfToken() ?>">
-            <button type="submit" class="btn btn-primary">✓ Importeren (<?= $statsValid + $statsWarnings ?> rijen)</button>
+            <button type="submit" class="btn btn-primary">✓ Importeren (<?= $toImport ?> rijen)</button>
             <a href="<?= BASE_URL ?>/modules/assets/import.php?step=1" class="btn btn-secondary">← Opnieuw beginnen</a>
         </form>
         <?php else: ?>
