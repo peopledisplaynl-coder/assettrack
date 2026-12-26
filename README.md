@@ -7,7 +7,7 @@ AssetTrack is een gratis en open source webapplicatie voor het beheren van IT-ap
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![PHP](https://img.shields.io/badge/PHP-8.x-blue)](https://php.net)
 [![MySQL](https://img.shields.io/badge/MySQL-5.7%2B-orange)](https://mysql.com)
-[![Version](https://img.shields.io/badge/versie-4.3.0-green)](https://github.com/peopledisplaynl-coder/assettrack/releases)
+[![Version](https://img.shields.io/badge/versie-4.6.0-green)](https://github.com/peopledisplaynl-coder/assettrack/releases)
 
 ---
 
@@ -75,7 +75,7 @@ npm install                       # eenmalig
 cp deploy.config.example.json deploy.config.json   # eenmalig, gegevens invullen
 npm run deploy -- productie --compare --stale  # vergelijkt met de server, uploadt niets
 npm run deploy -- test --dry-run  # laat zien wat er geüpload wordt
-npm run deploy -- productie       # uploadt alleen gewijzigde bestanden via SFTP
+npm run deploy -- productie       # uploadt alleen gewijzigde bestanden via FTP met TLS
 ```
 
 `includes/config.php`, `assets/uploads/` en `install/` worden door het deploy-script nooit geüpload of overschreven, en er wordt nooit iets op de server verwijderd.
@@ -90,7 +90,7 @@ npm run deploy -- productie       # uploadt alleen gewijzigde bestanden via SFTP
 | `npm test` | Lint (`php -l`), versiecontrole en PHP-tests |
 | `npm run test:e2e` | End-to-end tests met Playwright tegen de demo |
 | `npm run package` | ZIP voor een nieuwe installatie |
-| `npm run deploy` | Bijwerken van een server via SFTP |
+| `npm run deploy` | Bijwerken van een server via FTP met TLS (of SFTP) |
 | `npm run screenshots` / `npm run docs` | Schermafbeeldingen uit de demo maken / handleiding als PDF en Word bouwen |
 
 Zie `CLAUDE.md` en `docs/ARCHITECTURE.md` voor de opbouw en afspraken.

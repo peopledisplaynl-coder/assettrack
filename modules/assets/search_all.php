@@ -160,7 +160,7 @@ $statusColors = ['In gebruik'=>'badge-success','Beschikbaar'=>'badge-info',
                             <a href="<?= BASE_URL ?>/modules/assets/edit.php?id=<?= $asset['id'] ?>"
                                class="btn btn-sm btn-secondary" title="Bewerken / verplaatsen">✏️</a>
                             <?php endif; ?>
-                            <?php if (hasPermission('delete_assets')): ?>
+                            <?php if (hasPermission('delete_assets') && canEditLocation((int)$asset['location_id'])): ?>
                             <a href="<?= BASE_URL ?>/modules/assets/delete.php?id=<?= $asset['id'] ?>"
                                class="btn btn-sm btn-secondary">Verwijderen</a>
                             <?php endif; ?>

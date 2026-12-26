@@ -8,25 +8,30 @@ in Dutch.
 ## Where things run
 - **Leading working copy:** `D:\PeopleDisplay_ASSET_install\assettrack` on Ton's laptop
   (this git repo; remote `github.com/peopledisplaynl-coder/assettrack`).
-- **Production:** https://mijnict.peopledisplay.nl (Strato). **Test server:** a second Strato
-  install. SFTP details live only in `deploy.config.json` on Ton's laptop (not in git —
+- **Production:** https://mijnict.peopledisplay.nl (Cloud86, LiteSpeed + PHP 8.5). **Test server:**
+  https://assettest.peopledisplay.nl (Cloud86). FTP details live only in `deploy.config.json` on Ton's laptop (not in git —
   this repository is public).
 - Hosting limits are design rules: shared hosting, PHP only, no SSH shell, no Node, no
   Composer, no daemons. Background work would have to be a cron-called PHP script.
   See `STRATO_HOSTING_SKILL.md` in the claude.ai project (no DELIMITER/triggers, use
-  Strato DB hostname, SFTP is sequential, `__DIR__` paths).
+  Strato DB hostname, FTP uploads are sequential, `__DIR__` paths).
 
 ## Layout
 - App files live at the repo root (`index.php`, `modules/`, `includes/`, `templates/`, `assets/`).
-- `includes/version.php` — the version (semver). Same number in `package.json`, the
+- `includes/version.php` — the version (semver). Same number in `package.json`, `package-lock.json`, the
   README badge and a `CHANGELOG.md` section (`npm run check:version` enforces this).
 - `includes/db.php` — PDO helpers (`query`, `queryOne`, `execute`, …) and the automatic
   migration hook. `ASSETTRACK_CONFIG` (env) can point to another config (tests/demo only).
 - `migrations/NNNN_name.php` — database changes, applied automatically on the first request
   after a deploy (`includes/migrations.php`, table `schema_migrations`).
+- `includes/inventory.php` + `modules/inventory/` — stocktaking rounds; a round never changes an asset by itself.
+- `includes/service.php` + `modules/loans/`, `modules/issues/` — loans and fault reports/repairs. `modules/issues/report.php`
+  works without logging in when `companies.public_reports` is on: it must never show anything about the asset.
+- `cron.php` + `includes/reminders.php` — daily task of the hosting, e-mail reminders. `ASSETTRACK_MAIL_DIR` writes
+  mails to files instead of sending them (demo and tests).
 - `install/` — wizard for fresh installs only; never deployed to an existing server;
   disables itself after a successful install.
-- `tools/deploy/` — SFTP deploy, `tools/demo/` — fictional demo school, `tools/dev/stack.sh`
+- `tools/deploy/` — FTP (TLS) / SFTP deploy, `tools/demo/` — fictional demo school, `tools/dev/stack.sh`
   — local MariaDB + PHP server, `tests/` — PHP and Playwright tests, `docs/` — architecture
   and user guides.
 
@@ -38,9 +43,10 @@ tools/dev/stack.sh start         # local demo on http://127.0.0.1:8080 (demo / d
 npm run test:e2e                 # Playwright against the local demo (+ fresh-install test)
 npm run package                  # dist/assettrack-X.Y.Z.zip for a NEW installation
 npm run deploy -- test --dry-run # what would be uploaded
-npm run deploy -- productie      # upload changed files via SFTP (asks for the password)
+npm run deploy -- productie      # upload changed files via FTP with TLS (asks for the password)
 npm run deploy -- productie --compare --stale  # compare every file with the server + list leftovers (uploads/deletes nothing)
 php tools/demo/make-csv.php      # regenerate the fictional import CSV
+ASSETTRACK_CONFIG=tests/.tmp/config.php php tools/demo/make-sql.php  # demo school as SQL for a public test site
 AT_DEMO_MODE=false tools/dev/stack.sh start && npm run screenshots   # user-guide screenshots
 npm run docs                     # docs/handleiding/handleiding.md -> PDF (Chromium) + Word (pandoc)
 ```
@@ -57,6 +63,10 @@ tests have run.
   on every POST (`generateCsrfToken()` / `verifyCsrfToken()`), `__DIR__` includes, link
   it in `templates/header.php` or the settings cards, add it to the e2e
   "main pages load" list.
+- **Any page or action that takes an asset id from the browser** → check the location of that
+  asset: `canViewAsset()` / `canEditAsset()`, or `filterAssetIds($ids, true)` for a list, and add
+  a case to `tests/e2e/security.spec.js`. Hiding a button is not protection.
+- **Stored links** → print through `safeUrl()`, never straight into an `href`.
 - **New setting** → column on `companies` (global) via a migration, default, validation,
   UI under `modules/settings/`, mention in the user guide.
 - **New permission** → `role_permissions` defaults in `install.sql` + a migration with

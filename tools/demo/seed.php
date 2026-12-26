@@ -107,9 +107,6 @@ foreach ($demo->assets() as $idx => $a) {
     foreach ($columns as $c) {
         if (array_key_exists($c, $a) && $a[$c] !== null) $row[$c] = $a[$c];
     }
-    if (!empty($a['purchase_date']) && !empty($a['depreciation_years'])) {
-        $row['replacement_due_date'] = date('Y-m-d', strtotime($a['purchase_date'] . ' +' . (int)$a['depreciation_years'] . ' years'));
-    }
     $assetIds[$idx] = $ins('assets', $row);
     $brandUse[$a['brand']] = ($brandUse[$a['brand']] ?? 0) + 1;
     if (isset($a['_links_to'])) {
@@ -153,6 +150,44 @@ foreach ($recent as $n => $id) {
         'table_name' => 'assets', 'record_id' => $id, 'new_values' => json_encode(['status' => 'In gebruik']),
         'ip_address' => '10.20.0.10', 'created_at' => date('Y-m-d H:i:s', time() - $n * 5400)]);
 }
+
+// Stocktaking: one finished round at the first school, one going on in a classroom of the second.
+$round = function (int $li, string $name, ?string $room, int $daysAgo, bool $closed, callable $isFound) use ($pdo, $ins, $locationIds, $userIds): void {
+    $user = $userIds['r.verbeek'];
+    $start = time() - $daysAgo * 86400;
+    $id = $ins('inventory_rounds', ['name' => $name, 'location_id' => $locationIds[$li], 'room' => $room, 'status' => $closed ? 'closed' : 'open',
+        'started_by' => $user, 'started_at' => date('Y-m-d H:i:s', $start), 'closed_by' => $closed ? $user : null, 'closed_at' => $closed ? date('Y-m-d H:i:s', $start + 7200) : null]);
+    $q = $pdo->prepare("SELECT * FROM assets WHERE location_id = ? AND status <> 'Afgevoerd'" . ($room ? ' AND room = ?' : '') . ' ORDER BY id');
+    $q->execute($room ? [$locationIds[$li], $room] : [$locationIds[$li]]);
+    foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $n => $a) {
+        $found = $isFound($n);
+        $ins('inventory_items', ['round_id' => $id, 'asset_id' => $a['id'], 'asset_number' => $a['asset_number'], 'description' => trim($a['brand'] . ' ' . $a['model']),
+            'expected_room' => $a['room'], 'expected' => 1, 'found_at' => $found ? date('Y-m-d H:i:s', $start + $n * 40) : null, 'found_by' => $found ? $user : null,
+            'found_room' => !$found ? null : ($found === true ? $a['room'] : $found)]);
+    }
+};
+$round(0, 'Jaarlijkse telling', null, 40, true, fn($n) => in_array($n, [12, 47], true) ? false : ($n === 20 ? 'Personeelskamer' : true));
+
+// Loans and fault reports. Fixed offsets, so that screenshots stay the same.
+$pick = fn(int $li, string $type, string $status, int $n = 0) => $pdo->query("SELECT * FROM assets WHERE location_id = {$locationIds[$li]} AND type = " . $pdo->quote($type)
+    . ' AND status = ' . $pdo->quote($status) . " ORDER BY id LIMIT 1 OFFSET $n")->fetch(PDO::FETCH_ASSOC);
+$ago = fn(int $days, string $time = '09:30:00') => date('Y-m-d', time() - $days * 86400) . " $time";
+$lend = function (array $a, string $to, int $since, ?int $due, ?int $back = null, ?string $note = null) use ($pdo, $ins, $ago, $userIds): void {
+    $ins('asset_loans', ['asset_id' => $a['id'], 'borrower' => $to, 'loaned_at' => $ago($since), 'loaned_by' => $userIds['r.verbeek'], 'note' => $note,
+        'due_date' => $due === null ? null : substr($ago($due), 0, 10), 'prev_status' => $a['status'], 'prev_assigned_to' => $a['assigned_to'],
+        'returned_at' => $back === null ? null : $ago($back), 'returned_by' => $back === null ? null : $userIds['r.verbeek'], 'return_note' => $back === null ? null : 'Compleet en onbeschadigd']);
+    if ($back === null) $pdo->prepare("UPDATE assets SET status = 'In gebruik', assigned_to = ? WHERE id = ?")->execute([$to, $a['id']]);
+};
+$chromebooks = [$pick(0, 'Chromebook', 'In gebruik', 2), $pick(0, 'Chromebook', 'In gebruik', 3), $pick(0, 'Chromebook', 'In gebruik', 4)];
+$lend($chromebooks[2], 'Groep 7, leerling 14', 60, 46, 47);
+$lend($chromebooks[0], 'Groep 8, leerling 03', 20, 6, null, 'Inclusief lader');
+$lend($chromebooks[1], 'Groep 6, leerling 21', 3, -11);
+$pdo->exec("UPDATE companies SET loan_terms = 'De ontvanger gaat zorgvuldig met het apparaat om en leent het niet verder uit.\nSchade of verlies wordt direct gemeld bij de school.\nHet apparaat komt compleet terug, met lader en hoes.' WHERE id = 1");
+$fault = fn(array $a, array $row) => $ins('asset_issues', $row + ['asset_id' => $a['id'], 'reported_by' => $userIds['t.kuipers']]);
+$fault($pick(0, 'Chromebook', 'In gebruik', 9), ['description' => 'De toets E werkt niet meer.', 'created_at' => $ago(2)]);
+$fault($pick(0, 'Printer', 'In gebruik'), ['description' => 'Trekt twee vellen tegelijk en loopt dan vast.', 'created_at' => $ago(9)]);
+$fault($pick(0, 'Chromebook', 'In gebruik', 6), ['description' => 'Scherm gebarsten na een val.', 'created_at' => $ago(80), 'status' => 'done', 'supplier' => 'Reparatiebalie Lindewaard',
+    'cost' => 89.50, 'work_notes' => 'Beeldscherm vervangen.', 'resolved_at' => $ago(66), 'resolved_by' => $userIds['r.verbeek']]);
 
 printf("Demo database ready: %d assets, %d locations, %d users (password: %s)\n",
     count($assetIds), count($locationIds), count($userIds), DemoData::PASSWORD);

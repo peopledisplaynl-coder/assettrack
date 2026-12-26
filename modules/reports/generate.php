@@ -5,8 +5,11 @@ require_once __DIR__ . '/../../includes/functions.php';
 requireLogin();
 requirePermission('view_reports');
 
-$type   = $_GET['type']   ?? 'all';
 $export = $_GET['export'] ?? '';
+$canExport = hasPermission('export_data');
+if ($export !== '' && !$canExport) {
+    denyAccess('U heeft geen recht om gegevens te exporteren.');
+}
 
 // ── Locatietoegang bepalen ───────────────────────────────────────
 $userLocationsAll   = getUserLocations();
@@ -66,7 +69,9 @@ $titles = [
     'depreciation' => 'Afschrijvingsoverzicht',
     'critical'     => 'Bedrijfskritische assets',
 ];
-$title = $titles[$type] ?? 'Rapport';
+// Alleen bekende rapporten: $type komt terug in de pagina en in bestandsnamen.
+$type = is_string($_GET['type'] ?? null) && isset($titles[$_GET['type']]) ? $_GET['type'] : 'all';
+$title = $titles[$type];
 
 // Placeholder-tekst voor een lege ruimte in de "per ruimte"-samenvatting (zie de COALESCE in de
 // per_room-query hieronder) + een losse marker om vanuit de "Details"-link op die groep (of vanuit
@@ -213,6 +218,9 @@ if (in_array($type, $reportTypesWithFieldPicker, true)) {
 $summaryRows = [];
 $rows        = [];
 
+// Garantie en vervanging: afgevoerde apparaten alleen tonen als er bewust op status is gefilterd
+$notDisposed = $filterStatus ? '' : "a.status <> 'Afgevoerd' AND ";
+
 switch ($type) {
 
     case 'per_room':
@@ -285,7 +293,7 @@ switch ($type) {
 
     case 'warranty':
         [$w,$p] = buildWhere($filterLocation,$filterStatus,$filterRoom,$filterType,$filterBrand, 'a', $filterCfField, $filterCfValue);
-        $base = "a.warranty_end_date < CURDATE() AND a.warranty_end_date IS NOT NULL";
+        $base = $notDisposed . "a.warranty_end_date < CURDATE() AND a.warranty_end_date IS NOT NULL";
         $wc = $w ? "WHERE $base AND ".implode(' AND ',$w) : "WHERE $base";
         $rows = query("SELECT a.asset_number as Assetnummer, l.name as Locatie,
             a.brand as Merk, a.model as Model, a.type as Soort, a.room as Ruimte,
@@ -298,8 +306,7 @@ switch ($type) {
 
     case 'replacement':
         [$w,$p] = buildWhere($filterLocation,$filterStatus,$filterRoom,$filterType,$filterBrand, 'a', $filterCfField, $filterCfValue);
-        $base = "a.purchase_date IS NOT NULL AND a.depreciation_years IS NOT NULL
-                 AND DATE_ADD(a.purchase_date, INTERVAL a.depreciation_years YEAR)
+        $base = $notDisposed . "" . REPLACEMENT_DATE_SQL . "
                      BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL ? MONTH)";
         $p = array_merge([$filterMonths], $p);
         $wc = $w ? "WHERE $base AND ".implode(' AND ',$w) : "WHERE $base";
@@ -307,12 +314,12 @@ switch ($type) {
             a.brand as Merk, a.model as Model, a.type as Soort, a.room as Ruimte,
             a.status as Status, a.assigned_to as 'In gebruik bij',
             a.purchase_date as Aankoopdatum, a.depreciation_years as 'Afschr. (jr)',
-            DATE_ADD(a.purchase_date, INTERVAL a.depreciation_years YEAR) as Vervangingsdatum,
-            DATEDIFF(DATE_ADD(a.purchase_date, INTERVAL a.depreciation_years YEAR), CURDATE()) as 'Dagen resterend',
+            " . REPLACEMENT_DATE_SQL . " as Vervangingsdatum,
+            DATEDIFF(" . REPLACEMENT_DATE_SQL . ", CURDATE()) as 'Dagen resterend',
             a.advised_replacement_date as 'Advies vervanging'
             $extraSelectSql
             FROM assets a $detailJoin $extraJoinSql $wc
-            ORDER BY DATE_ADD(a.purchase_date, INTERVAL a.depreciation_years YEAR)", $p);
+            ORDER BY " . REPLACEMENT_DATE_SQL . "", $p);
         break;
 
     case 'depreciation':
@@ -324,12 +331,12 @@ switch ($type) {
             a.status as Status, a.purchase_date as Aankoopdatum,
             a.depreciation_years as 'Afschr. (jr)',
             ROUND(DATEDIFF(CURDATE(), a.purchase_date)/365, 1) as 'Leeftijd (jr)',
-            DATE_ADD(a.purchase_date, INTERVAL a.depreciation_years YEAR) as Vervangingsdatum,
+            " . REPLACEMENT_DATE_SQL . " as Vervangingsdatum,
             a.warranty_end_date as 'Einde garantie',
             a.advised_replacement_date as 'Advies vervanging'
             $extraSelectSql
             FROM assets a $detailJoin $extraJoinSql $wc
-            ORDER BY DATE_ADD(a.purchase_date, INTERVAL a.depreciation_years YEAR) ASC", $p);
+            ORDER BY " . REPLACEMENT_DATE_SQL . " ASC", $p);
         break;
 
     case 'critical':
@@ -368,11 +375,11 @@ if ($export === 'csv') {
     $out = fopen('php://output', 'w');
     fprintf($out, chr(0xEF).chr(0xBB).chr(0xBF));
     if (!empty($exportRows)) {
-        fputcsv($out, array_keys($exportRows[0]), ';');
+        fputcsv($out, array_keys($exportRows[0]), ';', '"', '\\');
         foreach ($exportRows as $row) {
             $fmt = array_map(fn($v) => ($v && preg_match('/^\d{4}-\d{2}-\d{2}/', (string)$v))
                 ? date('d-m-Y', strtotime($v)) : $v, $row);
-            fputcsv($out, $fmt, ';');
+            fputcsv($out, $fmt, ';', '"', '\\');
         }
     }
     fclose($out); exit;
@@ -553,14 +560,15 @@ if ($export === 'pdf') {
 
 // Hulpdata
 $userLocations = $userLocationsAll; // al geladen bovenaan
-$allRooms      = getRoomsByLocation((int)$filterLocation);
+$allRooms      = getRoomNamesInUse($filterLocation ? [(int)$filterLocation] : $allowedLocationIds);
+$allBrandNames = array_column(getBrands(), 'name');
 $allTypes      = getAssetTypes();
 $allStatuses   = getAssetStatuses();
 
 $exportParamsBase = array_filter([
     'type' => $type,
     'status' => $filterStatus,
-    'room' => $filterRoom, 'asset_type' => $filterType,
+    'room' => $filterRoom, 'asset_type' => $filterType, 'brand' => $filterBrand,
     'months' => $filterMonths !== 12 ? $filterMonths : '',
     'details' => $showDetails ? '1' : '',
     'cf_filter' => $filterCfField, 'cf_filter_q' => $filterCfValue,
@@ -580,8 +588,10 @@ include __DIR__ . '/../../templates/header.php';
 <div class="page-header">
     <h1><?= htmlspecialchars($title) ?></h1>
     <div style="display:flex;gap:10px;flex-wrap:wrap;">
+        <?php if ($canExport): ?>
         <a href="<?= BASE_URL ?>/modules/reports/generate.php?<?= $exportParams ?>" class="btn btn-secondary">📥 CSV</a>
         <a href="<?= BASE_URL ?>/modules/reports/generate.php?<?= $pdfExportParams ?>" class="btn btn-secondary">📄 PDF</a>
+        <?php endif; ?>
         <button onclick="window.print()" class="btn btn-secondary">🖨️ Afdrukken</button>
         <a href="<?= BASE_URL ?>/modules/reports/" class="btn btn-secondary">← Terug</a>
     </div>
@@ -632,14 +642,21 @@ include __DIR__ . '/../../templates/header.php';
                     </select>
                 </div>
 
+                <div>
+                    <label style="font-size:0.8rem;font-weight:600;display:block;margin-bottom:3px;">Merk</label>
+                    <input type="text" name="brand" class="form-control" style="width:140px;" list="report-brands"
+                           value="<?= htmlspecialchars($filterBrand) ?>" placeholder="Alle merken">
+                    <datalist id="report-brands"><?php foreach ($allBrandNames as $b): ?><option value="<?= htmlspecialchars($b) ?>"><?php endforeach; ?></datalist>
+                </div>
+
                 <?php if ($type !== 'per_location'): ?>
                 <div>
                     <label style="font-size:0.8rem;font-weight:600;display:block;margin-bottom:3px;">Ruimte</label>
                     <select name="room" class="form-control" style="width:160px;">
                         <option value="">Alle ruimtes</option>
                         <?php foreach ($allRooms as $r): ?>
-                        <option value="<?= htmlspecialchars($r['name']) ?>" <?= $filterRoom===$r['name']?'selected':'' ?>>
-                            <?= htmlspecialchars($r['name']) ?></option>
+                        <option value="<?= htmlspecialchars($r) ?>" <?= $filterRoom===$r?'selected':'' ?>>
+                            <?= htmlspecialchars($r) ?></option>
                         <?php endforeach; ?>
                         <option value="<?= ROOM_EMPTY_MARKER ?>" <?= $filterRoom===ROOM_EMPTY_MARKER?'selected':'' ?>>
                             <?= htmlspecialchars(ROOM_EMPTY_LABEL) ?> (zonder ruimte)</option>

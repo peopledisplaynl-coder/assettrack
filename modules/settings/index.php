@@ -24,6 +24,8 @@ if (hasPermission('manage_users')) {
 }
 
 if (getRole() === 'superadmin') {
+    $menu[] = ['url' => 'service.php',     'icon' => '🔁', 'title' => 'Uitleen en meldingen', 'desc' => 'Voorwaarden bij uitlenen en defecten melden zonder inloggen.'];
+    $menu[] = ['url' => 'reminders.php',   'icon' => '✉️', 'title' => 'Herinneringen',        'desc' => 'Mail over aflopende garanties, vervanging en lange reparaties.'];
     $menu[] = ['url' => 'system.php',      'icon' => '⚙️', 'title' => 'Systeem & Audit log', 'desc' => 'Bekijk systeeminfo en alle wijzigingen in het systeem.'];
     $menu[] = ['url' => 'scan_domain.php', 'icon' => '🔗', 'title' => 'Scan-domein',          'desc' => 'Vast domein voor QR-codes/streepjescodes op labels, blijft werken na een domeinverhuizing.'];
     $menu[] = ['url' => 'backup.php',      'icon' => '💾', 'title' => 'Backup & Herstel',     'desc' => 'Database, bestanden of volledige backup downloaden.'];

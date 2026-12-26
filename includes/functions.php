@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/import.php';
 /**
  * General utility functions
  * AssetTrack - IT Asset Management System
@@ -14,6 +15,19 @@ function sanitize(string $data): string {
 
 function isValidEmail(string $email): bool {
     return filter_var($email, FILTER_VALIDATE_EMAIL) !== false;
+}
+
+/**
+ * Makes a stored link safe to put in an href. Only http(s) is allowed; an address
+ * without a scheme ("www.dell.com") gets https://. Anything else, such as
+ * "javascript:...", returns '' and must not be rendered as a link.
+ */
+function safeUrl(?string $url): string {
+    $url = trim((string)$url);
+    if ($url === '' || preg_match('/[\x00-\x20]/', $url)) return '';
+    if (preg_match('#^https?://#i', $url)) return $url;
+    if (preg_match('#^[a-z0-9-]+(\.[a-z0-9-]+)+([/?\#:].*)?$#i', $url)) return 'https://' . $url;
+    return '';
 }
 
 function isValidIP(string $ip): bool {
@@ -94,6 +108,42 @@ function getAssetStatuses(): array {
     ];
 }
 
+/**
+ * Validates one value for a bulk update, before it reaches the database.
+ * @return array{0: mixed, 1: ?string} [value to store, error message or null]
+ */
+function validateBulkValue(string $field, string $label, string $type, string $raw): array {
+    $raw = trim($raw);
+    if ($field === 'status') {
+        return array_key_exists($raw, getAssetStatuses()) ? [$raw, null] : [null, 'Kies een geldige status.'];
+    }
+    if ($type === 'select_bool') {
+        return in_array($raw, ['0', '1'], true) ? [(int)$raw, null] : [null, "Kies Ja of Nee bij '$label'."];
+    }
+    if ($raw === '') return [null, null];
+
+    if ($type === 'date') {
+        foreach (['Y-m-d', 'd-m-Y'] as $format) {
+            $date = DateTime::createFromFormat('!' . $format, $raw);
+            if ($date && $date->format($format) === $raw && (int)$date->format('Y') >= 1900) {
+                return [$date->format('Y-m-d'), null];
+            }
+        }
+        return [null, "'$raw' is geen geldige datum voor '$label'."];
+    }
+    if ($type === 'number') {
+        return ctype_digit($raw) && (int)$raw <= 1000
+            ? [(int)$raw, null] : [null, "'$raw' is geen geldig getal voor '$label'."];
+    }
+    if ($field === 'mac_address') {
+        return isValidMAC($raw) ? [normalizeMAC($raw), null] : [null, "'$raw' is geen geldig MAC-adres."];
+    }
+    if (in_array($field, ['lan_ip_address', 'management_ip'], true)) {
+        return isValidIP($raw) ? [$raw, null] : [null, "'$raw' is geen geldig IP-adres."];
+    }
+    return [$raw, null];
+}
+
 function getUserRoles(): array {
     return [
         'superadmin' => 'Superadmin',
@@ -136,6 +186,25 @@ function getRoomsByLocation(int $locationId): array {
     return query("SELECT id, name, location_desc FROM rooms WHERE active = 1 AND location_id = ? ORDER BY name", [$locationId]);
 }
 
+/** Room names for a filter: the defined rooms plus names that assets really use. */
+function getRoomNamesInUse(array $locationIds): array {
+    $locationIds = array_values(array_unique(array_map('intval', $locationIds)));
+    if (!$locationIds) return [];
+    $marks = implode(',', array_fill(0, count($locationIds), '?'));
+    return array_column(query(
+        "SELECT name FROM rooms WHERE active = 1 AND location_id IN ($marks)
+         UNION SELECT room FROM assets WHERE location_id IN ($marks) AND room IS NOT NULL AND room <> ''
+         ORDER BY 1", array_merge($locationIds, $locationIds)), 'name');
+}
+
+/** Checked logo upload: the real image type decides the extension. SVG can hold scripts, so not allowed. */
+function checkedLogoExtension(array $file, int $maxBytes = 2097152): array {
+    if ($file['size'] > $maxBytes) return [null, 'Het logo mag maximaal 2 MB zijn.'];
+    $type = @getimagesize($file['tmp_name'])[2] ?? null;
+    $ext  = [IMAGETYPE_JPEG => 'jpg', IMAGETYPE_PNG => 'png', IMAGETYPE_GIF => 'gif', IMAGETYPE_WEBP => 'webp'][$type] ?? null;
+    return $ext ? [$ext, null] : [null, 'Dit logo kan niet worden gebruikt. Kies een jpg, png, gif of webp.'];
+}
+
 // ─── Asset nummer ─────────────────────────────────────────────────────────────
 
 function generateAssetNumber(): string {
@@ -159,7 +228,7 @@ function createAsset(array $data): int {
         'asset_number', 'location_id', 'room', 'brand', 'model', 'type',
         'serial_number', 'status', 'assigned_to', 'installed_date',
         'purchase_date', 'warranty_end_date', 'depreciation_years',
-        'autoupdate_expiry', 'advised_replacement_date', 'mac_address',
+        'autoupdate_expiry', 'replacement_due_date', 'advised_replacement_date', 'mac_address',
         'lan_ip_address', 'management_ip', 'most_recent_user', 'notes',
         'touchscreen_monitor_type', 'monitor_count', 'monitor_serial',
         'in_repair_since', 'out_of_service_since', 'ram', 'cpu',
@@ -203,7 +272,7 @@ function updateAsset(int $id, array $data): bool {
     $allowedFields = [
         'location_id', 'room', 'brand', 'model', 'type', 'serial_number', 'status',
         'assigned_to', 'installed_date', 'purchase_date', 'warranty_end_date',
-        'depreciation_years', 'autoupdate_expiry', 'advised_replacement_date',
+        'depreciation_years', 'autoupdate_expiry', 'replacement_due_date', 'advised_replacement_date',
         'mac_address', 'lan_ip_address', 'management_ip', 'most_recent_user',
         'notes', 'touchscreen_monitor_type', 'monitor_count', 'monitor_serial',
         'in_repair_since', 'out_of_service_since', 'ram', 'cpu',
@@ -227,9 +296,20 @@ function updateAsset(int $id, array $data): bool {
     return execute("UPDATE assets SET " . implode(', ', $fields) . " WHERE id = ?", $params) > 0;
 }
 
+/** Deletes an asset including its photo files. */
 function deleteAsset(int $id): bool {
-    return execute("DELETE FROM assets WHERE id = ?", [$id]) > 0;
+    $images = getAssetImages($id);
+    if (execute("DELETE FROM assets WHERE id = ?", [$id]) < 1) return false;
+    // The image rows are removed by the foreign key; the files are ours to clean up.
+    foreach ($images as $image) {
+        $file = __DIR__ . '/../assets/uploads/asset_images/' . basename($image['filename']);
+        if (is_file($file)) @unlink($file);
+    }
+    return true;
 }
+
+/** Replacement date of an asset (alias a) in SQL; same rule as calculateAssetFields(). */
+const REPLACEMENT_DATE_SQL = "COALESCE(a.replacement_due_date, DATE_ADD(a.purchase_date, INTERVAL a.depreciation_years YEAR))";
 
 function calculateAssetFields(array $asset): array {
     if (!empty($asset['purchase_date'])) {
@@ -238,7 +318,11 @@ function calculateAssetFields(array $asset): array {
         $asset['age_years'] = null;
     }
 
-    if (!empty($asset['purchase_date']) && !empty($asset['depreciation_years'])) {
+    // Een handmatig ingevulde vervangingsdatum gaat voor aankoopdatum + afschrijvingstermijn.
+    // Zelfde regel in SQL: REPLACEMENT_DATE_SQL.
+    if (!empty($asset['replacement_due_date'])) {
+        // niets te berekenen
+    } elseif (!empty($asset['purchase_date']) && !empty($asset['depreciation_years'])) {
         $d = new DateTime($asset['purchase_date']);
         $d->add(new DateInterval('P' . (int)$asset['depreciation_years'] . 'Y'));
         $asset['replacement_due_date'] = $d->format('Y-m-d');
@@ -381,7 +465,6 @@ function compressUploadedImage(
             };
             $rotated = imagerotate($source, $angle, 0);
             if ($rotated !== false) {
-                imagedestroy($source);
                 $source = $rotated;
             }
         }
@@ -410,9 +493,6 @@ function compressUploadedImage(
 
     $ok = imagejpeg($resized, $destPath, $quality);
 
-    imagedestroy($source);
-    imagedestroy($resized);
-
     return $ok;
 }
 
@@ -431,79 +511,33 @@ function validateAssetRow(array $data, int $locationId): array {
     $errors   = [];
     $warnings = [];
 
-    // Datumconversie — accepteer D-M-YYYY, DD-MM-YYYY en YYYY-MM-DD
-    foreach (['purchase_date', 'warranty_end_date', 'installed_date', 'replacement_due_date', 'advised_replacement_date'] as $dateField) {
-        if (!empty($data[$dateField])) {
-            $parsed  = null;
-            $dateVal = trim($data[$dateField]);
+    // Datums: DD-MM-JJJJ, D/M/JJJJ of JJJJ-MM-DD. Onleesbaar = leeg laten en melden.
+    foreach (['purchase_date', 'warranty_end_date', 'installed_date', 'replacement_due_date', 'advised_replacement_date',
+              'autoupdate_expiry', 'in_repair_since', 'out_of_service_since'] as $dateField) {
+        if (!array_key_exists($dateField, $data)) continue;
+        $raw = trim((string)$data[$dateField]);
+        $data[$dateField] = $raw === '' ? null : parseImportDate($raw);
+        if ($raw !== '' && $data[$dateField] === null) {
+            $warnings[] = IMPORT_FIELDS[$dateField] . ": '$raw' is geen geldige datum (overgeslagen). Gebruik DD-MM-JJJJ.";
+        }
+    }
 
-            // Sla over als het geen datum-achtige waarde is (bevat letters)
-            if (preg_match('/[a-zA-Z]/', $dateVal)) {
-                $warnings[] = "Veld $dateField bevat tekst in plaats van datum ('$dateVal'), overgeslagen.";
-                $data[$dateField] = null;
-                continue;
-            }
-
-            // D-M-YYYY of DD-MM-YYYY (met of zonder voorloopnullen)
-            if (preg_match('/^(\d{1,2})-(\d{1,2})-(\d{4})$/', $dateVal, $m)) {
-                $day   = str_pad($m[1], 2, '0', STR_PAD_LEFT);
-                $month = str_pad($m[2], 2, '0', STR_PAD_LEFT);
-                $year  = (int)$m[3];
-                // Sanity check: jaar moet realistisch zijn
-                if ($year >= 1970 && $year <= 2100) {
-                    $parsed = DateTime::createFromFormat('d-m-Y', "$day-$month-$year");
-                    if ($parsed && $parsed->format('d-m-Y') === "$day-$month-$year") {
-                        $data[$dateField] = $parsed->format('Y-m-d');
-                    } else {
-                        $warnings[] = "Ongeldige datum in $dateField (overgeslagen): $dateVal";
-                        $data[$dateField] = null;
-                    }
-                } else {
-                    $warnings[] = "Jaar buiten bereik in $dateField (overgeslagen): $dateVal";
-                    $data[$dateField] = null;
-                }
-                continue;
-            }
-
-            // DD/MM/YYYY formaat (slash)
-            if (preg_match('/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/', $dateVal, $m)) {
-                $day   = str_pad($m[1], 2, '0', STR_PAD_LEFT);
-                $month = str_pad($m[2], 2, '0', STR_PAD_LEFT);
-                $year  = (int)$m[3];
-                if ($year >= 1970 && $year <= 2100) {
-                    $parsed = DateTime::createFromFormat('d/m/Y', "$day/$month/$year");
-                    if ($parsed) {
-                        $data[$dateField] = $parsed->format('Y-m-d');
-                    } else {
-                        $data[$dateField] = null;
-                    }
-                } else {
-                    $data[$dateField] = null;
-                }
-                continue;
-            }
-
-            // YYYY-MM-DD formaat
-            if (preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $dateVal, $m)) {
-                $year = (int)$m[1];
-                if ($year >= 1970 && $year <= 2100) {
-                    $parsed = DateTime::createFromFormat('Y-m-d', $dateVal);
-                    if ($parsed) {
-                        $data[$dateField] = $parsed->format('Y-m-d');
-                    } else {
-                        $data[$dateField] = null;
-                    }
-                } else {
-                    $data[$dateField] = null;
-                }
-                continue;
-            }
-
-            // Geen geldig datumformaat herkend
-            $warnings[] = "Onbekend datumformaat in $dateField (overgeslagen): '$dateVal'. Gebruik DD-MM-YYYY.";
-            $data[$dateField] = null;
-        } else {
-            $data[$dateField] = null;
+    // Ja/Nee en getallen
+    if (array_key_exists('business_critical', $data)) {
+        $raw = (string)$data['business_critical'];
+        $data['business_critical'] = parseImportBool($raw);
+        if ($data['business_critical'] === null) {
+            $warnings[] = "Bedrijfskritisch: '$raw' is geen Ja of Nee, wordt 'Nee'.";
+            $data['business_critical'] = 0;
+        }
+    }
+    foreach (['depreciation_years', 'monitor_count'] as $numberField) {
+        if (!array_key_exists($numberField, $data)) continue;
+        $raw = trim((string)$data[$numberField]);
+        if ($raw === '') { $data[$numberField] = null; continue; }
+        $data[$numberField] = preg_match('/^(\d{1,3})(\s*(jaar|jr))?$/i', $raw, $m) ? (int)$m[1] : null;
+        if ($data[$numberField] === null) {
+            $warnings[] = IMPORT_FIELDS[$numberField] . ": '$raw' is geen geldig getal (overgeslagen).";
         }
     }
 
@@ -553,13 +587,9 @@ function validateAssetRow(array $data, int $locationId): array {
             // Ruimte bestaat al — gebruik die naam
             $data['room'] = $existing['name'];
         } else {
-            // Ruimte bestaat nog niet → maak automatisch aan
-            execute(
-                "INSERT IGNORE INTO rooms (location_id, name, active) VALUES (?, ?, 1)",
-                [$locId, $cleanName]
-            );
+            // Ruimte bestaat nog niet → pas aanmaken bij het echte importeren (importAssetFromRow)
             $data['room'] = $cleanName;
-            $warnings[] = "Ruimte '$cleanName' automatisch aangemaakt.";
+            $warnings[] = "Ruimte '$cleanName' bestaat nog niet en wordt bij het importeren aangemaakt.";
         }
     }
 
@@ -614,12 +644,20 @@ function validateAssetRow(array $data, int $locationId): array {
 
 
 // Importeert één rij (alleen aanroepen na validateAssetRow)
+function ensureRoomExists(int $locationId, string $name): void {
+    if (!queryOne("SELECT id FROM rooms WHERE location_id = ? AND name = ? AND active = 1", [$locationId, $name])) {
+        execute("INSERT INTO rooms (location_id, name, active) VALUES (?, ?, 1)", [$locationId, $name]);
+    }
+}
+
 function importAssetFromRow(array $data, int $locationId): array {
     $data['location_id'] = $locationId;
     if (empty($data['status'])) $data['status'] = 'Beschikbaar';
     try {
         $assetId = createAsset($data);
         if (!empty($data['brand'])) registerBrandUsage($data['brand']);
+        if (!empty($data['room'])) ensureRoomExists($locationId, $data['room']);
+        logAudit('IMPORT', 'assets', $assetId, null, $data);
         return ['success' => true, 'id' => $assetId];
     } catch (Exception $e) {
         return ['success' => false, 'errors' => [$e->getMessage()]];
@@ -741,14 +779,13 @@ function getDashboardStats(): array {
         $stats['assets_by_status'][$s['status']] = $s['count'];
     }
 
-    $replacementWhere = $where ? $where . " AND replacement_due_date BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL 6 MONTH)"
-                                : " WHERE replacement_due_date BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL 6 MONTH)";
-    $r = queryOne("SELECT COUNT(*) as count FROM assets" . $replacementWhere, $params);
+    // Zelfde voorwaarden als de rapporten waar de tegels naartoe linken; afgevoerd telt niet mee.
+    $and = ($where ?: ' WHERE 1=1') . " AND a.status <> 'Afgevoerd'";
+    $r = queryOne("SELECT COUNT(*) as count FROM assets a$and AND " . REPLACEMENT_DATE_SQL
+        . " BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL 6 MONTH)", $params);
     $stats['due_for_replacement'] = $r['count'] ?? 0;
 
-    $warrantyWhere = $where ? $where . " AND warranty_end_date < CURDATE()"
-                            : " WHERE warranty_end_date < CURDATE()";
-    $w = queryOne("SELECT COUNT(*) as count FROM assets" . $warrantyWhere, $params);
+    $w = queryOne("SELECT COUNT(*) as count FROM assets a$and AND a.warranty_end_date < CURDATE()", $params);
     $stats['expired_warranties'] = $w['count'] ?? 0;
 
     return $stats;
@@ -769,7 +806,7 @@ function getRecentActivity(int $limit = 10): array {
             return [];
         }
         return query(
-            "SELECT al.*, u.username FROM audit_log al
+            "SELECT al.*, u.username, a.id AS asset_id, a.asset_number, a.brand, a.model FROM audit_log al
              LEFT JOIN users u ON al.user_id = u.id
              INNER JOIN assets a ON al.table_name = 'assets' AND al.record_id = a.id
              WHERE a.location_id = ?
@@ -777,9 +814,45 @@ function getRecentActivity(int $limit = 10): array {
             [$locationId, $limit]
         );
     }
-    return query("SELECT al.*, u.username FROM audit_log al
+    return query("SELECT al.*, u.username, a.id AS asset_id, a.asset_number, a.brand, a.model FROM audit_log al
                   LEFT JOIN users u ON al.user_id = u.id
+                  LEFT JOIN assets a ON al.table_name IN ('assets','asset_relations') AND al.record_id = a.id
                   ORDER BY al.created_at DESC LIMIT ?", [$limit]);
+}
+
+/** Readable description of an audit row: ['wijzigde', 'AT-00008 (HP ProBook)']. */
+function describeActivity(array $row): array {
+    $verbs = [
+        'INSERT' => 'voegde toe:', 'IMPORT' => 'importeerde', 'UPDATE' => 'wijzigde', 'BULK_UPDATE' => 'wijzigde (bulk)',
+        'DELETE' => 'verwijderde', 'COPY_FROM' => 'kopieerde velden naar', 'TEMPLATE_SYNC' => 'werkte bij vanuit een template:',
+        'RELATE' => 'maakte een koppeling bij', 'UNRELATE' => 'verwijderde een koppeling bij',
+        'ACTIVATE' => 'activeerde', 'DEACTIVATE' => 'deactiveerde', 'RENAME' => 'hernoemde',
+        'CLOSE' => 'rondde af:', 'LOAN' => 'leende uit:', 'RETURN' => 'nam in:',
+        'ISSUE' => 'meldde een defect aan', 'ISSUE_UPDATE' => 'werkte een melding bij van', 'ISSUE_DONE' => 'loste een melding op van', 'ISSUE_DELETE' => 'verwijderde een melding van',
+        'REOPEN' => 'heropende',
+    ];
+    $data = (json_decode($row['new_values'] ?? '', true) ?: []) + (json_decode($row['old_values'] ?? '', true) ?: []);
+    $table = $row['table_name'] ?? '';
+    if (in_array($table, ['assets', 'asset_relations'], true)) {
+        $number = $row['asset_number'] ?? $data['asset_number'] ?? ('asset ' . $row['record_id']);
+        $name   = trim(($row['brand'] ?? $data['brand'] ?? '') . ' ' . ($row['model'] ?? $data['model'] ?? ''));
+        $what   = $number . ($name !== '' ? " ($name)" : '');
+    } elseif ($table === 'users') {
+        $what = 'gebruiker ' . ($data['username'] ?? $row['record_id']);
+    } elseif ($table === 'role_permissions') {
+        $what = 'de rechten per rol';
+    } elseif ($table === 'inventory_rounds') {
+        $what = 'inventarisatie ' . ($data['name'] ?? $row['record_id']);
+    } elseif ($table === 'service') {
+        $what = 'de instellingen voor uitleen en meldingen';
+    } elseif ($table === 'reminders') {
+        $what = 'de e-mailherinneringen';
+    } elseif ($table === 'rooms') {
+        $what = 'ruimte ' . ($data['name'] ?? $row['record_id']);
+    } else {
+        $what = $table . ' ' . $row['record_id'];
+    }
+    return [$verbs[$row['action']] ?? $row['action'], $what];
 }
 
 // ─── Audit log ────────────────────────────────────────────────────────────────

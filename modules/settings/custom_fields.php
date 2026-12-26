@@ -92,7 +92,7 @@ include __DIR__ . '/../../templates/header.php';
 <?php if ($success): ?><div class="alert alert-success"><?= htmlspecialchars($success) ?></div><?php endif; ?>
 <?php if ($errors):  ?><div class="alert alert-danger"><ul style="margin:0;padding-left:20px;"><?php foreach ($errors as $e): ?><li><?= htmlspecialchars($e) ?></li><?php endforeach; ?></ul></div><?php endif; ?>
 
-<div style="display:grid;grid-template-columns:1fr 350px;gap:20px;align-items:start;">
+<div class="layout-side" style="--side:350px;">
     <div class="card">
         <div class="card-body">
             <h3 style="margin-top:0;">Bestaande velden</h3>

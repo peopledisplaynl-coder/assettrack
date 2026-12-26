@@ -6,45 +6,46 @@ require_once __DIR__ . '/../../includes/functions.php';
 requirePermission('view_assets');
 requireLocation();
 
+// Knoppen alleen tonen als bewerken op de gekozen locatie ook echt mag.
+$canEditHere = canEditLocation(getLocationId());
+
 // Bulk actie verwerking
 $bulkMessage = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && (hasPermission('edit_assets'))) {
     if (!verifyCsrfToken($_POST['csrf_token'] ?? '')) {
         $bulkMessage = '<div class="alert alert-danger">Ongeldige CSRF token.</div>';
     } else {
-        $assetIds = array_map('intval', $_POST['asset_ids'] ?? []);
+        // Alleen assets op locaties met bewerkrecht; de rest wordt overgeslagen.
+        $postedIds = (array)($_POST['asset_ids'] ?? []);
+        $assetIds = filterAssetIds($postedIds, true);
         $action = $_POST['bulk_action'] ?? '';
         $actionValue = $_POST['action_value'] ?? '';
 
         if (!empty($assetIds) && !empty($action)) {
             $updatedCount = 0;
 
-            if ($action === 'change_status' && $actionValue) {
+            if ($action === 'change_status' && array_key_exists($actionValue, getAssetStatuses())) {
                 foreach ($assetIds as $id) {
-                    execute("UPDATE assets SET status = ? WHERE id = ? AND location_id IN (SELECT id FROM locations WHERE id = ?)", 
-                            [$actionValue, $id, getLocationId()]);
+                    $old = getAssetById($id);
+                    updateAsset($id, ['status' => $actionValue]);
+                    logAudit('BULK_UPDATE', 'assets', $id, ['status' => $old['status'] ?? null], ['status' => $actionValue]);
                     $updatedCount++;
                 }
                 $bulkMessage = "<div class=\"alert alert-success\">$updatedCount asset(s) status bijgewerkt.</div>";
             } elseif ($action === 'change_location' && $actionValue) {
                 $newLocationId = (int)$actionValue;
-                $userLocs = getUserLocations();
-                $hasAccess = false;
-                foreach ($userLocs as $loc) {
-                    if ($loc['id'] === $newLocationId) {
-                        $hasAccess = true;
-                        break;
-                    }
-                }
+                $hasAccess = in_array($newLocationId, array_map('intval', array_column(getUserLocations(), 'id')), true)
+                    && canEditLocation($newLocationId);
                 if ($hasAccess) {
                     foreach ($assetIds as $id) {
-                        execute("UPDATE assets SET location_id = ? WHERE id = ? AND location_id IN (SELECT id FROM locations WHERE id = ?)", 
-                                [$newLocationId, $id, getLocationId()]);
+                        $old = getAssetById($id);
+                        updateAsset($id, ['location_id' => $newLocationId]);
+                        logAudit('BULK_UPDATE', 'assets', $id, ['location_id' => $old['location_id'] ?? null], ['location_id' => $newLocationId]);
                         $updatedCount++;
                     }
                     $bulkMessage = "<div class=\"alert alert-success\">$updatedCount asset(s) verplaatst naar locatie.</div>";
                 } else {
-                    $bulkMessage = '<div class="alert alert-danger">Je hebt geen toegang tot deze locatie.</div>';
+                    $bulkMessage = '<div class="alert alert-danger">Je hebt geen bewerkrechten voor deze locatie.</div>';
                 }
             } elseif ($action === 'delete_assets') {
                 if (!hasPermission('delete_assets')) {
@@ -54,11 +55,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && (hasPermission('edit_assets'))) {
                     foreach ($assetIds as $id) {
                         $asset = getAssetById($id);
                         if ($asset) {
-                            // Verwijder ook de afbeeldingen
-                            $images = getAssetImages($id);
-                            foreach ($images as $image) {
-                                deleteAssetImage($image['id'], $id);
-                            }
                             deleteAsset($id);
                             logAudit('DELETE', 'assets', $id, $asset, null);
                             $deletedCount++;
@@ -67,6 +63,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && (hasPermission('edit_assets'))) {
                     $bulkMessage = "<div class=\"alert alert-success\">$deletedCount asset(s) verwijderd.</div>";
                 }
             }
+        } elseif ($postedIds && !$assetIds) {
+            $bulkMessage = '<div class="alert alert-danger">Je hebt geen bewerkrechten voor de gekozen assets.</div>';
         } else {
             $bulkMessage = '<div class="alert alert-warning">Selecteer assets en een actie.</div>';
         }
@@ -123,13 +121,20 @@ include __DIR__ . '/../../templates/header.php';
 <div class="page-header">
     <h1>Asset Overzicht</h1>
     <div style="display:flex;gap:10px;flex-wrap:wrap;">
-        <?php if (hasPermission('add_assets')): ?>
+        <?php if (hasPermission('add_assets') && $canEditHere): ?>
         <a href="<?= BASE_URL ?>/modules/assets/add.php" class="btn btn-primary">+ Asset toevoegen</a>
         <?php endif; ?>
         <?php if (hasPermission('import_assets')): ?>
         <a href="<?= BASE_URL ?>/modules/assets/import.php" class="btn btn-secondary">📥 Importeren</a>
         <?php endif; ?>
-        <?php if (hasPermission('edit_assets')): ?>
+        <?php if (hasPermission('do_inventory')): ?>
+        <a href="<?= BASE_URL ?>/modules/inventory/" class="btn btn-secondary">📋 Inventarisatie</a>
+        <?php endif; ?>
+        <?php if (hasPermission('manage_loans')): ?>
+        <a href="<?= BASE_URL ?>/modules/loans/" class="btn btn-secondary">🔁 Uitleen</a>
+        <?php endif; ?>
+        <a href="<?= BASE_URL ?>/modules/issues/" class="btn btn-secondary">🛠️ Meldingen</a>
+        <?php if (hasPermission('edit_assets') && $canEditHere): ?>
         <a href="<?= BASE_URL ?>/modules/assets/bulk_edit.php" class="btn btn-secondary">✏️ Bulk bewerken</a>
         <a href="<?= BASE_URL ?>/modules/assets/copy_asset.php" class="btn btn-secondary">📋 Kopiëren</a>
         <a href="<?= BASE_URL ?>/modules/assets/templates.php" class="btn btn-secondary">📦 Templates</a>
@@ -184,7 +189,7 @@ include __DIR__ . '/../../templates/header.php';
                 <option value="">-- Bulkactie --</option>
                 <option value="change_status">Status wijzigen</option>
                 <option value="change_location">Locatie wijzigen</option>
-                <?php if (hasPermission('delete_assets')): ?>
+                <?php if (hasPermission('delete_assets') && $canEditHere): ?>
                 <option value="delete_assets">Verwijderen</option>
                 <?php endif; ?>
             </select>
@@ -268,7 +273,7 @@ include __DIR__ . '/../../templates/header.php';
                             <div style="display:flex;gap:4px;padding:0 4px;">
                                 <a href="<?= BASE_URL ?>/modules/assets/view.php?id=<?= $asset['id'] ?>"
                                    class="btn btn-sm btn-secondary">Bekijken</a>
-                                <?php if (hasPermission('edit_assets')): ?>
+                                <?php if (hasPermission('edit_assets') && $canEditHere): ?>
                                 <a href="<?= BASE_URL ?>/modules/assets/edit.php?id=<?= $asset['id'] ?>"
                                    class="btn btn-sm btn-secondary">✏️</a>
                                 <?php endif; ?>
@@ -341,7 +346,7 @@ include __DIR__ . '/../../templates/header.php';
                                    class="btn btn-sm btn-secondary" style="flex:1;justify-content:center;">
                                     Bekijken
                                 </a>
-                                <?php if (hasPermission('edit_assets')): ?>
+                                <?php if (hasPermission('edit_assets') && $canEditHere): ?>
                                 <a href="<?= BASE_URL ?>/modules/assets/edit.php?id=<?= $asset['id'] ?>"
                                    class="btn btn-sm btn-secondary">✏️</a>
                                 <?php endif; ?>

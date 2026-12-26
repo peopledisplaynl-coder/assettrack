@@ -56,7 +56,7 @@ start_db() {
 
 start_web() {
   if curl -s -o /dev/null "http://127.0.0.1:$WEB_PORT/index.php"; then return; fi
-  (cd "$ROOT" && nohup env ASSETTRACK_CONFIG="$ASSETTRACK_CONFIG" php -S 127.0.0.1:"$WEB_PORT" \
+  (cd "$ROOT" && mkdir -p "$TMP/mail" && nohup env ASSETTRACK_CONFIG="$ASSETTRACK_CONFIG" ASSETTRACK_MAIL_DIR="$TMP/mail" php -S 127.0.0.1:"$WEB_PORT" \
      > "$TMP/php.log" 2>&1 < /dev/null &)
   sleep 1
 }

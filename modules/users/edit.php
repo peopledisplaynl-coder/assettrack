@@ -2,6 +2,7 @@
 require_once __DIR__ . '/../../includes/db.php';
 require_once __DIR__ . '/../../includes/auth.php';
 require_once __DIR__ . '/../../includes/functions.php';
+require_once __DIR__ . '/../../includes/user_locations.php';
 requireLogin();
 requirePermission('manage_users');
 
@@ -12,14 +13,17 @@ if (!$user) {
     header('Location: ' . BASE_URL . '/modules/users/?error=Gebruiker+niet+gevonden');
     exit;
 }
-// Admin mag geen superadmin bewerken
-if (getRole() === 'admin' && $user['role'] === 'superadmin') {
-    header('Location: ' . BASE_URL . '/modules/users/?error=Geen+toegang');
+// Geen accounts met een hogere rol, en geen accounts van locaties die je niet zelf beheert
+if (!canManageUser($user)) {
+    header('Location: ' . BASE_URL . '/modules/users/?error=' . urlencode('Dit account hoort (ook) bij een locatie die u niet beheert. Vraag een superadmin.'));
     exit;
 }
 
 $errors = [];
 $data   = $user;
+// Je eigen locaties kun je niet wijzigen (je zou jezelf buitensluiten); een superadmin ziet altijd alles.
+$canEditRights  = $id !== getUserId() && $user['role'] !== 'superadmin';
+$locationRights = getLocationRights($id);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!verifyCsrfToken($_POST['csrf_token'] ?? '')) {
@@ -30,6 +34,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $data['email']     = trim($_POST['email'] ?? '');
         $data['role']      = $_POST['role'] ?? 'user';
         $data['active']    = isset($_POST['active']) ? 1 : 0;
+        if ($id === getUserId()) {
+            // Jezelf degraderen of deactiveren zou je direct buitensluiten.
+            $data['role']   = $user['role'];
+            $data['active'] = $user['active'];
+        }
         $password          = $_POST['password'] ?? '';
         $password2         = $_POST['password2'] ?? '';
 
@@ -38,7 +47,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!$data['email'] || !filter_var($data['email'], FILTER_VALIDATE_EMAIL)) $errors[] = 'Geldig e-mailadres is verplicht.';
         if ($password && strlen($password) < 8) $errors[] = 'Wachtwoord moet minimaal 8 tekens zijn.';
         if ($password && $password !== $password2) $errors[] = 'Wachtwoorden komen niet overeen.';
-        if (getRole() === 'admin' && $data['role'] === 'superadmin') $errors[] = 'U mag geen superadmin instellen.';
+        if (!in_array($data['role'], manageableRoles(), true)) $errors[] = 'U mag deze rol niet toekennen.';
 
         if (empty($errors)) {
             $existing = queryOne("SELECT id FROM users WHERE (username = ? OR email = ?) AND id != ?", [$data['username'], $data['email'], $id]);
@@ -52,6 +61,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 } else {
                     execute("UPDATE users SET full_name=?, username=?, email=?, role=?, active=? WHERE id=?",
                         [$data['full_name'], $data['username'], $data['email'], $data['role'], $data['active'], $id]);
+                }
+                $newRights = $canEditRights && isset($_POST['location_rights']) ? postedLocationRights($_POST) : [];
+                saveLocationRights($id, $newRights);
+                $keep = array_flip(['username', 'full_name', 'email', 'role', 'active']);
+                logAudit('UPDATE', 'users', $id,
+                    array_intersect_key($user, $keep) + ['locations' => $locationRights],
+                    array_intersect_key($data, $keep) + ['locations' => getLocationRights($id), 'password_changed' => $password !== '']);
+                if ($password || !$data['active']) {
+                    revokeRememberTokens($id);
+                }
+                if ($password && $id === getUserId()) {
+                    $_SESSION['pw_fingerprint'] = passwordFingerprint($hash);
                 }
                 header('Location: ' . BASE_URL . '/modules/users/?success=Gebruiker+bijgewerkt');
                 exit;
@@ -104,7 +125,9 @@ include __DIR__ . '/../../templates/header.php';
                     <?php if (getRole() === 'superadmin'): ?>
                     <option value="superadmin" <?= $data['role'] === 'superadmin' ? 'selected' : '' ?>>Superadmin</option>
                     <?php endif; ?>
+                    <?php if (in_array('admin', manageableRoles(), true)): ?>
                     <option value="admin"   <?= $data['role'] === 'admin'   ? 'selected' : '' ?>>Admin</option>
+                    <?php endif; ?>
                     <option value="user"    <?= $data['role'] === 'user'    ? 'selected' : '' ?>>User</option>
                     <option value="visitor" <?= $data['role'] === 'visitor' ? 'selected' : '' ?>>Visitor</option>
                 </select>
@@ -112,6 +135,7 @@ include __DIR__ . '/../../templates/header.php';
             <div class="form-group">
                 <label><input type="checkbox" name="active" value="1" <?= $data['active'] ? 'checked' : '' ?>> Actief</label>
             </div>
+            <?php if ($canEditRights) renderLocationRights($errors && $_POST ? postedLocationRights($_POST) : $locationRights); ?>
             <div style="display:flex;gap:10px;margin-top:20px;">
                 <button type="submit" class="btn btn-primary">Opslaan</button>
                 <a href="<?= BASE_URL ?>/modules/users/" class="btn btn-secondary">Annuleren</a>

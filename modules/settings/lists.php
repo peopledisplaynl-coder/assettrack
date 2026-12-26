@@ -93,7 +93,7 @@ include __DIR__ . '/../../templates/header.php';
        class="btn btn-secondary">🚪 Ruimtes beheren →</a>
 </div>
 
-<div style="display:grid;grid-template-columns:1fr 340px;gap:20px;">
+<div class="layout-side" style="--side:340px;">
     <div class="card">
         <div class="card-body">
             <h3 style="margin-top:0;color:#1a2332;">Merken (<?= count($brands) ?>)</h3>

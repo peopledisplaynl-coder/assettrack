@@ -52,6 +52,9 @@ Je blijft ingelogd zolang je actief bent; na 8 uur zonder activiteit word je aut
 uitgelogd. Vink **30 dagen ingelogd blijven op dit apparaat** aan als je op je eigen
 laptop of telefoon werkt. Doe dat niet op een gedeelde of openbare computer.
 
+Na 10 keer een verkeerd wachtwoord is inloggen op dat account 15 minuten geblokkeerd.
+Wijzig je je wachtwoord, dan word je op al je andere apparaten uitgelogd.
+
 ## Een locatie kiezen
 
 Heb je toegang tot meer dan één locatie, dan kies je na het inloggen met welke locatie je
@@ -242,8 +245,9 @@ Kies de locatie waar de apparaten bij horen, het bestand en het scheidingsteken.
 
 ## Stap 2 — Kolommen koppelen
 
-Je ziet de eerste rijen van je bestand. Kies per kolom bij welk veld van AssetTrack die
-hoort, of laat **Niet importeren** staan. Ook eigen velden staan in de lijst.
+Je ziet de eerste rijen van je bestand. Kolommen met een bekende naam, zoals *Merk* of
+*Lokaal*, zijn al gekoppeld. Controleer dat en kies bij de andere kolommen zelf een veld, of
+laat **Niet importeren** staan. Ook eigen velden staan in de lijst.
 
 ![Importeren: kolommen koppelen](img/14-import-koppelen.png){width=100%}
 
@@ -257,7 +261,8 @@ AssetTrack controleert elke rij voordat er iets wordt opgeslagen:
 - **Fout** — wordt niet geïmporteerd, bijvoorbeeld omdat het serienummer of assetnummer
   al bestaat, ook als het dubbel in hetzelfde bestand staat.
 
-Klik op **Importeren** om de geldige rijen op te slaan. Nieuwe ruimtes en merken worden
+Tot dat moment is er nog niets opgeslagen. Klik op **Importeren** om de geldige rijen op te
+slaan. Nieuwe ruimtes en merken worden
 automatisch aangemaakt.
 
 ![Importeren: controle](img/15-import-controle.png){width=100%}
@@ -310,6 +315,87 @@ AssetTrack werkt ook goed op een telefoon. Het menu zit dan achter de knop ☰.
 **Als app installeren:** open AssetTrack op je telefoon en kies
 *iPhone/iPad:* Safari → Deel → *Zet op beginscherm*, of *Android:* Chrome → menu →
 *App installeren*. AssetTrack staat dan als icoon tussen je apps.
+
+# Inventarisatie
+
+Met een inventarisatieronde tel je na of alles er nog is. Je loopt langs de lokalen en scant de
+labels; AssetTrack houdt bij wat gevonden is en wat ontbreekt.
+
+![Rondes en een nieuwe ronde starten](img/43-inventarisatie.png){width=100%}
+
+1. Klik in het assetoverzicht op **Inventarisatie**.
+2. Kies de locatie en zo nodig één ruimte of soort, en klik op **Ronde starten**.
+3. Kies bij **Ik ben nu in** de ruimte waar je staat. Dan zie je later ook wat op een verkeerde
+   plek staat.
+4. Klik op **Camera starten** en scan de labels één voor één. De camera blijft aan. Je kunt ook een
+   handscanner gebruiken of het nummer typen.
+5. Klik op **Klaar, naar resultaat**.
+
+![Scannen tijdens een ronde](img/44-inventarisatie-scannen.png){width=35%}
+
+Je kunt tussendoor stoppen en later verder gaan, en met meer mensen tegelijk dezelfde ronde
+scannen. Verschijnt er **Geen verbinding**, dan is dat label niet opgeslagen: scan het opnieuw.
+
+![Het resultaat van een ronde](img/45-inventarisatie-resultaat.png){width=100%}
+
+| Groep | Betekenis |
+|---|---|
+| Nog niet gevonden / Vermist | Stond op de lijst, maar is niet gescand. Is het label onleesbaar, klik dan op **✓ Gevonden**. |
+| Gevonden in een andere ruimte | Is er wel, maar staat ergens anders geregistreerd. Met **Ruimte bijwerken** pas je dat in één keer aan. |
+| Onverwacht | Gescand, maar stond niet op de lijst, bijvoorbeeld van een andere locatie. |
+| Gevonden | In orde. |
+
+Een ronde wijzigt zelf niets aan je apparaten. Klik op **Ronde afronden** als je klaar bent; een
+afgeronde ronde kun je weer heropenen. Met **CSV** open je het resultaat in Excel.
+
+# Uitleen
+
+Leen je een apparaat tijdelijk uit, dan houdt AssetTrack bij wie het heeft en wanneer het terug moet.
+
+![Het overzicht van uitgeleende apparaten](img/47-uitleen.png){width=100%}
+
+**Uitlenen**
+
+1. Klik in het assetoverzicht op **Uitleen** en typ of scan het assetnummer. Je kunt ook op de pagina
+   van het apparaat op **Uitlenen** klikken.
+2. Vul in aan wie. Voor leerlingen is een groep of leerlingnummer genoeg.
+3. Kies zo nodig een inleverdatum en noteer wat er meegaat, zoals de lader.
+4. Vink aan dat de ontvanger akkoord gaat met de voorwaarden. Laat eventueel op het scherm tekenen.
+5. Klik op **Uitlenen** en druk zo nodig het uitleenformulier af.
+
+![Een apparaat uitlenen](img/48-uitlenen.png){width=100%}
+
+**Innemen**
+
+Typ of scan het nummer opnieuw, of klik op **Innemen**. Kies de status en noteer hoe het apparaat
+terugkomt. Is er iets kapot, zet dan het vinkje aan: er komt dan meteen een melding. Bij *In gebruik
+bij* komt weer te staan wat er vóór het uitlenen stond. De handtekening op het scherm wordt gewist.
+
+Is de inleverdatum voorbij, dan staat er **Te laat** in de lijst en een bericht op het dashboard.
+
+# Meldingen en reparaties
+
+Is er iets kapot, meld het dan. Klik op de pagina van het apparaat op **Defect melden**, of scan het label.
+
+![Openstaande meldingen](img/49-meldingen.png){width=100%}
+
+Onder **Meldingen** in het assetoverzicht handel je ze af. Open een melding en kies de status:
+
+| Status | Betekenis |
+|---|---|
+| Open | Nog niets mee gedaan. |
+| In reparatie | Het apparaat krijgt ook de status *In reparatie*. |
+| Opgelost | Het apparaat krijgt de status terug die het voor de reparatie had. |
+
+Noteer wie het repareert, wat het kost en wat er is gedaan. Op de pagina van het apparaat zie je alle
+meldingen terug, met de totale kosten.
+
+![Een melding afhandelen](img/50-melding.png){width=100%}
+
+**Melden zonder inloggen.** Een superadmin kan dit aanzetten bij *Instellingen → Uitleen en meldingen*.
+Wie dan het label scant met een telefoon, kan zonder account een defect melden en ziet geen gegevens van
+het apparaat. Daar stel je ook de voorwaarden voor uitlenen in, en of er bij elke nieuwe melding een
+mail wordt gestuurd.
 
 # Rapporten
 
@@ -380,10 +466,22 @@ Gebruikersbeheer vind je onder **Instellingen → Gebruikers**.
 4. Kies bij **Locatie rechten** per school of de gebruiker mag kijken en/of bewerken.
 5. Klik op **Gebruiker aanmaken**.
 
+De locatierechten gelden overal, ook bij scannen, labels en bulk bewerken. Wie op een
+locatie alleen mag **bekijken**, kan daar niets toevoegen, wijzigen of verwijderen. Van
+locaties zonder rechten is niets te zien. Je kunt nooit een hogere rol toekennen dan die
+van jezelf.
+
+Een admin kan alleen accounts bewerken of deactiveren van gebruikers van wie hij **alle**
+locaties zelf beheert. Hoort iemand ook bij een andere locatie, dan staat dat in de lijst en
+regelt een superadmin het. Gebruikers van alleen andere locaties staan niet in de lijst.
+
 ![Een gebruiker bewerken](img/25-gebruiker-bewerken.png){width=100%}
 
+De locatierechten van iemand pas je later aan via **Bewerken**. Je eigen rechten kun je niet
+wijzigen.
+
 Iemand die uit dienst gaat, kun je **deactiveren**; zijn naam blijft dan zichtbaar in de
-geschiedenis. Een vergeten wachtwoord stelt een beheerder opnieuw in via **Bewerken**.
+geschiedenis. Hij wordt direct uitgelogd, ook als hij op dat moment aan het werk is. Een vergeten wachtwoord stelt een beheerder opnieuw in via **Bewerken**.
 
 ## Rechtenbeheer
 
@@ -408,8 +506,7 @@ gekoppeld is; AssetTrack laat zien wat er nog in staat.
 
 ![Organisatie en locaties](img/29-organisatie-locaties.png){width=100%}
 
-> **Let op:** de ruimte van een apparaat wordt op naam opgeslagen. Hernoem je een ruimte,
-> controleer dan in het assetoverzicht of de apparaten nog in de goede ruimte staan.
+Hernoem je een ruimte, dan gaan de apparaten in die ruimte vanzelf mee.
 
 ## Merken, soorten en eigen velden
 
@@ -442,13 +539,29 @@ vast adres verwijzen, vul dat adres dan hier in (alleen voor de superadmin).
 
 ![Scan-domein](img/34-scan-domein.png){width=100%}
 
+## Herinneringen per e-mail
+
+Een superadmin kan AssetTrack elke week of maand een mail laten sturen over garanties die aflopen,
+apparaten die aan vervanging toe zijn, Chromebooks die geen updates meer krijgen, lange reparaties,
+uitgeleende apparaten die te laat zijn en meldingen die langer dan een week openstaan. Is er niets te melden, dan komt er geen mail.
+
+![Herinneringen instellen](img/46-herinneringen.png){width=100%}
+
+1. Kies **Instellingen → Herinneringen**.
+2. Vul bij **Alle locaties** in wie alles krijgt. Vul zo nodig per locatie een adres in; dat adres
+   krijgt alleen de apparaten van die locatie.
+3. Zet **Herinneringen versturen** aan en klik op **Opslaan**.
+4. Klik op **Testmail naar mijzelf** om te kijken of de mail aankomt.
+5. Maak bij je hosting één keer de geplande taak die rechts op het scherm staat.
+
 ## Systeem, audit log en backup
 
 - **Systeem & Audit log** toont de PHP- en databaseversie en wie wanneer wat heeft
   gewijzigd, te filteren per gebruiker.
 - **Backup & Herstel** downloadt een backup van de database, van de bestanden of alles
   samen, met herstelinstructies. Bewaar backups op een veilige plek: ze bevatten de
-  databasegegevens.
+  databasegegevens. Lukt de export van de database niet, dan krijg je een melding en geen
+  bestand.
 
 ![Backup en herstel](img/36-backup.png){width=100%}
 
@@ -459,7 +572,7 @@ vast adres verwijzen, vul dat adres dan hier in (alleen voor de superadmin).
 1. Maak in het paneel van je hostingpartij een MySQL/MariaDB-database aan en noteer
    hostnaam, databasenaam, gebruiker en wachtwoord.
 2. Upload het installatiepakket (*assettrack-X.Y.Z.zip*) naar de webmap en pak het daar
-   uit. Bij Strato gaat dat het makkelijkst via de File Manager.
+   uit. Bij Plesk (zoals Cloud86) en Strato gaat dat het makkelijkst via de bestandsbeheerder.
 3. Open *https://jouwdomein.nl/install/* en doorloop de vier stappen: database,
    beheerder, weergave en klaar.
 4. De installatiewizard schakelt zichzelf daarna uit. Verwijder de map `install/` als die
@@ -485,6 +598,14 @@ te stellen.
 **Ik word steeds uitgelogd.**
 Vink bij het inloggen *30 dagen ingelogd blijven op dit apparaat* aan (niet op een
 gedeelde computer).
+
+**Er staat "Te veel mislukte inlogpogingen".**
+Wacht 15 minuten en probeer het opnieuw. Weet je je wachtwoord niet meer, vraag dan een
+beheerder om een nieuw wachtwoord in te stellen.
+
+**Er staat "Geen toegang" bij een apparaat.**
+Het apparaat hoort bij een locatie waarvoor je geen rechten hebt. Vraag een beheerder of
+dat klopt.
 
 **Mijn import geeft fouten.**
 Controleer of het serienummer of assetnummer niet al bestaat, of datums als DD-MM-JJJJ

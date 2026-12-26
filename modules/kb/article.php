@@ -3,6 +3,7 @@ require_once __DIR__ . '/../../includes/db.php';
 require_once __DIR__ . '/../../includes/auth.php';
 require_once __DIR__ . '/../../includes/functions.php';
 requireLogin();
+requirePermission('view_kb');
 
 $id = (int)($_GET['id'] ?? 0);
 $article = queryOne("SELECT a.*, c.name as category_name, c.icon as category_icon,
@@ -25,6 +26,8 @@ $linkedAssets = query("SELECT a.id, a.asset_number, a.brand, a.model, a.type, a.
     LEFT JOIN locations l ON a.location_id = l.id
     WHERE ka.article_id = ?
     ORDER BY a.asset_number", [$id]);
+$viewableIds  = filterAssetIds(array_column($linkedAssets, 'id'));
+$linkedAssets = array_values(array_filter($linkedAssets, fn($a) => in_array((int)$a['id'], $viewableIds, true)));
 
 // Gerelateerde artikelen (zelfde categorie of zelfde asset_type)
 $related = query("SELECT id, title, category_id FROM kb_articles
@@ -36,7 +39,7 @@ $pageTitle = $article['title'];
 include __DIR__ . '/../../templates/header.php';
 ?>
 
-<div style="display:grid;grid-template-columns:1fr 280px;gap:20px;">
+<div class="layout-side" style="--side:280px;">
 
     <!-- Artikel -->
     <div>
@@ -95,10 +98,10 @@ include __DIR__ . '/../../templates/header.php';
                 </div>
 
                 <!-- Externe link -->
-                <?php if ($article['external_url']): ?>
+                <?php if (safeUrl($article['external_url']) !== ''): ?>
                 <div style="margin-top:20px;padding:15px;background:#eff6ff;border-radius:8px;border:1px solid #bfdbfe;">
                     <strong style="font-size:0.875rem;">🔗 Externe documentatie:</strong><br>
-                    <a href="<?= htmlspecialchars($article['external_url']) ?>"
+                    <a href="<?= htmlspecialchars(safeUrl($article['external_url'])) ?>"
                        target="_blank" rel="noopener"
                        style="color:#2563eb;word-break:break-all;">
                         <?= htmlspecialchars($article['external_url']) ?>

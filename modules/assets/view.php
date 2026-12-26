@@ -2,6 +2,8 @@
 require_once __DIR__ . '/../../includes/db.php';
 require_once __DIR__ . '/../../includes/auth.php';
 require_once __DIR__ . '/../../includes/functions.php';
+require_once __DIR__ . '/../../includes/inventory.php';
+require_once __DIR__ . '/../../includes/service.php';
 
 requireLogin();
 requirePermission('view_assets');
@@ -13,6 +15,12 @@ if (!$asset) {
     header('Location: ' . BASE_URL . '/modules/assets/?error=Asset+niet+gevonden');
     exit;
 }
+if (!canViewAsset($asset)) {
+    denyAccess('Dit asset hoort bij een locatie waar u geen toegang toe heeft.');
+}
+$canEditAsset = hasPermission('edit_assets') && canEditAsset($asset);
+$mayLoan      = hasPermission('manage_loans') && canEditAsset($asset);
+$activeLoan   = getActiveLoan($id);
 
 $asset     = calculateAssetFields($asset);
 $pageTitle = 'Asset ' . $asset['asset_number'];
@@ -24,20 +32,32 @@ $replacementSoon  = !empty($asset['replacement_due_date']) && isDateWithinMonths
 
 <div class="page-header">
     <h1><?= htmlspecialchars($asset['asset_number']) ?> — <?= htmlspecialchars($asset['brand'] . ' ' . $asset['model']) ?></h1>
-    <div style="display:flex;gap:10px;">
-        <?php if (hasPermission('edit_assets') && canEditLocation((int)$asset['location_id'])): ?>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;">
+        <?php if ($canEditAsset): ?>
         <a href="<?= BASE_URL ?>/modules/assets/edit.php?id=<?= $asset['id'] ?>" class="btn btn-primary">Bewerken</a>
         <?php endif; ?>
+        <?php if ($activeLoan && $mayLoan): ?>
+        <a href="<?= BASE_URL ?>/modules/loans/return.php?id=<?= (int)$activeLoan['id'] ?>" class="btn btn-secondary">↩️ Innemen</a>
+        <?php elseif ($mayLoan && in_array($asset['status'], LOAN_FROM_STATUSES, true)): ?>
+        <a href="<?= BASE_URL ?>/modules/loans/loan.php?asset=<?= $asset['id'] ?>" class="btn btn-secondary">🔁 Uitlenen</a>
+        <?php endif; ?>
+        <a href="<?= BASE_URL ?>/modules/issues/report.php?id=<?= $asset['id'] ?>" class="btn btn-secondary">🛠️ Defect melden</a>
         <?php if (hasPermission('print_labels')): ?>
         <a href="<?= BASE_URL ?>/modules/labels/?asset_id=<?= $asset['id'] ?>" class="btn btn-secondary">🏷️ Label</a>
         <?php endif; ?>
-        <?php if (hasPermission('delete_assets')): ?>
+        <?php if (hasPermission('delete_assets') && canEditAsset($asset)): ?>
         <a href="<?= BASE_URL ?>/modules/assets/delete.php?id=<?= $asset['id'] ?>" class="btn btn-secondary">Verwijderen</a>
         <?php endif; ?>
         <a href="<?= htmlspecialchars(getAssetsListUrl()) ?>" class="btn btn-secondary">← Terug</a>
     </div>
 </div>
 
+<?php if (isset($_GET['reported'])): ?>
+<div class="alert alert-success">De melding is opgeslagen.</div>
+<?php endif; ?>
+<?php if ($activeLoan): ?>
+<div class="alert <?= loanIsLate($activeLoan) ? 'alert-danger' : 'alert-info' ?>">🔁 Uitgeleend aan <strong><?= htmlspecialchars($activeLoan['borrower']) ?></strong> sinds <?= formatDate($activeLoan['loaned_at']) ?><?= $activeLoan['due_date'] ? ', terug op ' . formatDate($activeLoan['due_date']) . (loanIsLate($activeLoan) ? ' (te laat)' : '') : '' ?></div>
+<?php endif; ?>
 <?php if ($warrantyExpired): ?>
 <div class="alert alert-danger">⚠️ Garantie is verlopen op <?= formatDate($asset['warranty_end_date']) ?></div>
 <?php endif; ?>
@@ -59,7 +79,7 @@ $replacementSoon  = !empty($asset['replacement_due_date']) && isDateWithinMonths
     <div class="card-body">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:20px;flex-wrap:wrap;">
             <h3 style="margin-top:0;color:#1a2332;border-bottom:1px solid #e5e7eb;padding-bottom:10px;">Fotogalerij</h3>
-            <?php if (hasPermission('edit_assets') && canEditLocation((int)$asset['location_id'])): ?>
+            <?php if ($canEditAsset): ?>
             <a href="<?= BASE_URL ?>/modules/assets/images.php?id=<?= $asset['id'] ?>" class="btn btn-secondary">Foto's beheren</a>
             <?php endif; ?>
         </div>
@@ -163,10 +183,10 @@ $replacementSoon  = !empty($asset['replacement_due_date']) && isDateWithinMonths
                 <div style="margin-top:3px;"><?= htmlspecialchars($value) ?></div>
             </div>
             <?php endforeach; ?>
-            <?php if (!empty($asset['manufacturer_url'])): ?>
+            <?php $manufacturerUrl = safeUrl($asset['manufacturer_url'] ?? ''); if ($manufacturerUrl !== ''): ?>
             <div>
                 <div style="font-size:0.8rem;color:#6b7280;text-transform:uppercase;font-weight:600;">Fabrikant</div>
-                <div style="margin-top:3px;"><a href="<?= htmlspecialchars($asset['manufacturer_url']) ?>" target="_blank" rel="noopener">🔗 Product/Handleiding</a></div>
+                <div style="margin-top:3px;"><a href="<?= htmlspecialchars($manufacturerUrl) ?>" target="_blank" rel="noopener">🔗 Product/Handleiding</a></div>
             </div>
             <?php endif; ?>
         </div>
@@ -196,6 +216,7 @@ $replacementSoon  = !empty($asset['replacement_due_date']) && isDateWithinMonths
     </div>
 </div>
 
+<?php $lastSeen = lastInventorySighting((int)$asset['id']); ?>
 <!-- SECTIE 3: Financieel -->
 <div class="card" style="margin-bottom:20px;">
     <div class="card-body">
@@ -210,6 +231,7 @@ $replacementSoon  = !empty($asset['replacement_due_date']) && isDateWithinMonths
                 'Advies vervanging'    => formatDate($asset['advised_replacement_date'] ?? ''),
                 'Einde garantie'       => formatDate($asset['warranty_end_date'] ?? ''),
                 'Autoupdate vervalt'   => formatDate($asset['autoupdate_expiry'] ?? ''),
+                'Laatst geteld'        => $lastSeen ? formatDate($lastSeen['found_at']) . ($lastSeen['found_room'] ? ' in ' . $lastSeen['found_room'] : '') : '',
             ];
             foreach ($fields as $label => $value):
                 if (empty($value)) continue;
@@ -356,6 +378,32 @@ $kbArticles = query(
 </div>
 <?php endif; ?>
 
+<?php
+$assetIssues = query("SELECT i.*, u.full_name AS user_name FROM asset_issues i LEFT JOIN users u ON u.id = i.reported_by WHERE i.asset_id = ? ORDER BY i.created_at DESC", [$asset['id']]);
+$assetLoans  = query("SELECT * FROM asset_loans WHERE asset_id = ? AND returned_at IS NOT NULL ORDER BY returned_at DESC LIMIT 20", [$asset['id']]);
+$totalCost   = array_sum(array_map(fn($i) => (float)$i['cost'], $assetIssues));
+?>
+<?php if ($assetIssues): ?>
+<!-- Meldingen en reparaties -->
+<div class="card" style="margin-bottom:20px;" id="meldingen"><div class="card-body">
+    <h3 style="margin-top:0;color:#1a2332;">🛠️ Meldingen en reparaties<?= $totalCost > 0 ? ' <span style="font-weight:400;color:#6b7280;font-size:0.9rem;">totaal € ' . number_format($totalCost, 2, ',', '.') . '</span>' : '' ?></h3>
+    <table class="data-table"><tbody>
+    <?php foreach ($assetIssues as $i): ?>
+    <tr><td style="white-space:nowrap;"><?= formatDate($i['created_at']) ?></td>
+        <td style="overflow-wrap:anywhere;"><a href="<?= BASE_URL ?>/modules/issues/issue.php?id=<?= (int)$i['id'] ?>"><?= htmlspecialchars(mb_strimwidth($i['description'], 0, 120, '…')) ?></a></td>
+        <td><?= issueBadge($i['status']) ?></td><td style="white-space:nowrap;"><?= $i['cost'] !== null ? '€ ' . number_format((float)$i['cost'], 2, ',', '.') : '' ?></td></tr>
+    <?php endforeach; ?>
+    </tbody></table>
+</div></div>
+<?php endif; ?>
+<?php if ($assetLoans && hasPermission('manage_loans')): ?>
+<!-- Eerder uitgeleend -->
+<details class="card" style="margin-bottom:20px;"><summary style="padding:16px 20px;cursor:pointer;font-weight:700;">Eerder uitgeleend (<?= count($assetLoans) ?>)</summary>
+<div class="card-body" style="padding-top:0;"><table class="data-table"><thead><tr><th>Aan</th><th>Van</th><th>Tot</th><th>Opmerking</th></tr></thead><tbody>
+    <?php foreach ($assetLoans as $l): ?><tr><td><?= htmlspecialchars($l['borrower']) ?></td><td><?= formatDate($l['loaned_at']) ?></td><td><?= formatDate($l['returned_at']) ?></td><td><?= htmlspecialchars((string)$l['return_note']) ?></td></tr><?php endforeach; ?>
+</tbody></table></div></details>
+<?php endif; ?>
+
 <!-- Gekoppelde assets -->
 <?php
 $relationType = [
@@ -384,21 +432,31 @@ $parentRelations = query(
      ORDER BY ar.relation_type, a.asset_number",
     [$asset['id']]
 );
+
+// Een gekoppeld asset kan op een andere locatie staan: gegevens alleen tonen als je die locatie mag zien.
+$relationTotal   = count($childRelations) + count($parentRelations);
+$visibleIds      = filterAssetIds(array_merge(array_column($childRelations, 'related_id'), array_column($parentRelations, 'asset_id')));
+$childRelations  = array_values(array_filter($childRelations, fn($r) => in_array((int)$r['related_id'], $visibleIds, true)));
+$parentRelations = array_values(array_filter($parentRelations, fn($r) => in_array((int)$r['asset_id'], $visibleIds, true)));
+$hiddenRelations = $relationTotal - count($childRelations) - count($parentRelations);
 ?>
 
 <div class="card" style="margin-bottom:20px;">
     <div class="card-body">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:15px;">
             <h3 style="margin:0;color:#1a2332;">🔗 Gekoppelde assets</h3>
-            <?php if (hasPermission('edit_assets')): ?>
+            <?php if ($canEditAsset): ?>
             <button onclick="toggleRelationForm()" class="btn btn-secondary btn-sm">
                 + Koppeling toevoegen
             </button>
             <?php endif; ?>
         </div>
 
-        <?php if (empty($childRelations) && empty($parentRelations)): ?>
+        <?php if ($relationTotal === 0): ?>
         <p style="color:#6b7280;font-size:0.875rem;">Geen gekoppelde assets.</p>
+        <?php endif; ?>
+        <?php if ($hiddenRelations > 0): ?>
+        <p style="color:#6b7280;font-size:0.875rem;"><?= $hiddenRelations === 1 ? '1 gekoppeld asset staat' : $hiddenRelations . ' gekoppelde assets staan' ?> op een locatie waar u geen toegang toe heeft.</p>
         <?php endif; ?>
 
         <?php if (!empty($childRelations)): ?>
@@ -437,7 +495,7 @@ $parentRelations = query(
                     <span style="font-size:0.75rem;color:white;background:<?= $sc ?>;padding:2px 8px;border-radius:4px;">
                         <?= htmlspecialchars($rel['status']) ?>
                     </span>
-                    <?php if (hasPermission('edit_assets')): ?>
+                    <?php if ($canEditAsset): ?>
                     <form method="POST" action="<?= BASE_URL ?>/modules/assets/relations.php" style="margin:0;">
                         <input type="hidden" name="csrf_token" value="<?= generateCsrfToken() ?>">
                         <input type="hidden" name="action" value="delete">
@@ -478,7 +536,7 @@ $parentRelations = query(
                     <span style="font-size:0.75rem;background:#bfdbfe;color:#1e40af;padding:2px 8px;border-radius:4px;">
                         ↑ <?= $rt['label'] ?>
                     </span>
-                    <?php if (hasPermission('edit_assets')): ?>
+                    <?php if ($canEditAsset): ?>
                     <form method="POST" action="<?= BASE_URL ?>/modules/assets/relations.php" style="margin:0;">
                         <input type="hidden" name="csrf_token" value="<?= generateCsrfToken() ?>">
                         <input type="hidden" name="action" value="delete">
@@ -495,7 +553,7 @@ $parentRelations = query(
         <?php endif; ?>
 
         <!-- Koppeling toevoegen formulier -->
-        <?php if (hasPermission('edit_assets')): ?>
+        <?php if ($canEditAsset): ?>
         <div id="relationForm" style="display:none;margin-top:15px;padding:15px;
              background:#f8fafc;border-radius:8px;border:1px solid #e5e7eb;">
             <h4 style="margin:0 0 12px;">Koppeling toevoegen</h4>

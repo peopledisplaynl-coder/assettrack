@@ -58,8 +58,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
 
             // Verwerk asset koppelingen
+            // Koppelingen met assets op andere locaties zijn in het formulier niet te zien: die blijven staan.
+            $current   = array_map('intval', array_column(query("SELECT asset_id FROM kb_article_assets WHERE article_id = ?", [$articleId]), 'asset_id'));
+            $hidden    = array_diff($current, filterAssetIds($current));
+            $linkedIds = array_merge($hidden, filterAssetIds((array)($_POST['linked_assets'] ?? [])));
             execute("DELETE FROM kb_article_assets WHERE article_id = ?", [$articleId]);
-            $linkedIds = array_filter(array_map('intval', $_POST['linked_assets'] ?? []));
             foreach ($linkedIds as $aid) {
                 execute("INSERT IGNORE INTO kb_article_assets (article_id, asset_id) VALUES (?, ?)",
                     [$articleId, $aid]);
@@ -75,7 +78,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $linkedAssetIds = [];
 if ($isEdit) {
     $existing = query("SELECT asset_id FROM kb_article_assets WHERE article_id = ?", [$id]);
-    $linkedAssetIds = array_column($existing, 'asset_id');
+    $linkedAssetIds = filterAssetIds(array_column($existing, 'asset_id'));
 }
 
 $categories = query("SELECT * FROM kb_categories WHERE active = 1 ORDER BY sort_order, name");
@@ -102,7 +105,7 @@ include __DIR__ . '/../../templates/header.php';
     <input type="hidden" name="csrf_token" value="<?= generateCsrfToken() ?>">
     <input type="hidden" name="form_action" value="save" id="formAction">
 
-    <div style="display:grid;grid-template-columns:1fr 320px;gap:20px;">
+    <div class="layout-side" style="--side:320px;">
 
         <!-- Links: inhoud -->
         <div>

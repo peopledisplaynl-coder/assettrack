@@ -3,6 +3,7 @@ require_once __DIR__ . '/../../includes/db.php';
 require_once __DIR__ . '/../../includes/auth.php';
 require_once __DIR__ . '/../../includes/functions.php';
 requireLogin();
+requirePermission('view_kb');
 
 $search   = trim($_GET['search'] ?? '');
 $catId    = (int)($_GET['category'] ?? 0);
@@ -168,8 +169,8 @@ include __DIR__ . '/../../templates/header.php';
                             </p>
 
                             <div style="display:flex;align-items:center;gap:12px;font-size:0.78rem;color:#94a3b8;">
-                                <?php if ($article['external_url']): ?>
-                                <a href="<?= htmlspecialchars($article['external_url']) ?>"
+                                <?php if (safeUrl($article['external_url']) !== ''): ?>
+                                <a href="<?= htmlspecialchars(safeUrl($article['external_url'])) ?>"
                                    target="_blank" style="color:#2563eb;">🔗 Externe link</a>
                                 <?php endif; ?>
                                 <?php if ($article['tags']): ?>

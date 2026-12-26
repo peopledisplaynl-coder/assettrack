@@ -118,6 +118,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         "UPDATE users SET full_name=?, email=?, password_hash=?, avatar_filename=? WHERE id=?",
                         [$fullName, $email, $hash, $newAvatarFilename, $userId]
                     );
+                    // Andere apparaten uitloggen; dit apparaat blijft ingelogd.
+                    $hadRememberCookie = !empty($_COOKIE[REMEMBER_ME_COOKIE_NAME]);
+                    revokeRememberTokens($userId);
+                    $_SESSION['pw_fingerprint'] = passwordFingerprint($hash);
+                    if ($hadRememberCookie) issueRememberMeToken($userId);
                 } else {
                     execute(
                         "UPDATE users SET full_name=?, email=?, avatar_filename=? WHERE id=?",

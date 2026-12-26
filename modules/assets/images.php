@@ -14,7 +14,9 @@ if (!$asset) {
     exit;
 }
 
-canEditLocation((int)$asset['location_id']);
+if (!canEditAsset($asset)) {
+    denyAccess('U heeft geen bewerkrechten voor de locatie van dit asset.');
+}
 
 $uploadDir = __DIR__ . '/../../assets/uploads/asset_images/';
 if (!is_dir($uploadDir)) {

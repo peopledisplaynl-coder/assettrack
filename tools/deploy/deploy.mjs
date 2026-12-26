@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * AssetTrack deploy: uploads changed app files to a server over SFTP.
+ * AssetTrack deploy: uploads changed app files to a server over FTP (with TLS) or SFTP.
  *
  *   npm run deploy                 deploy to the default target (deploy.config.json)
  *   npm run deploy -- productie    deploy to a named target
@@ -18,27 +18,28 @@
  *  - install/ is never uploaded to an existing server (use "npm run package" for
  *    a fresh install).
  *  - Nothing is ever deleted on the server; --stale only reports.
- *  - The password is asked for every run (or read from AT_DEPLOY_PASSWORD) and
- *    never written to disk.
+ *  - The password is asked for every run and never written to disk. It may also come
+ *    from AT_DEPLOY_PASSWORD, or from "password" in deploy.config.json (not in git).
  *
  * Only changed files are uploaded: .deploy-state-<target>.json remembers the
  * hash of every file that was uploaded successfully (saved after each file, so
  * an interrupted deploy simply continues next time). Uploads run one at a time
- * and folders are created one level at a time (Strato SFTP does not like
+ * and folders are created one level at a time (shared hosting does not like
  * parallel transfers or recursive mkdir).
  */
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { connectFtp, connectSftp, connectionSettings } from './remote.mjs';
 
 export const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 
 /** Top-level entries that make up the app on the server. */
 export const APP_ENTRIES = [
   'assets', 'includes', 'migrations', 'modules', 'templates',
-  'dashboard.php', 'favicon.ico', 'index.php', 'logout.php', 'manifest.json',
-  'select_location.php', 'switch_location.php',
+  'cron.php', 'dashboard.php', 'favicon.ico', 'index.php', 'logout.php', 'manifest.json',
+  'select_location.php', 'sw.js', 'switch_location.php',
 ];
 
 /** Paths (relative, forward slashes) that must never be uploaded. */
@@ -129,28 +130,24 @@ export function askHidden(question, input = process.stdin, output = process.stdo
   });
 }
 
-async function remoteExists(sftp, path) {
-  try { return await sftp.exists(path); } catch { return false; }
-}
-
-async function ensureRemoteDir(sftp, base, relDir, known) {
+async function ensureRemoteDir(remote, base, relDir, known) {
   let cur = base;
   for (const part of relDir.split('/').filter(Boolean)) {
     cur = `${cur}/${part}`;
     if (known.has(cur)) continue;
-    if (!(await remoteExists(sftp, cur))) {
-      await sftp.mkdir(cur, false);
+    if (!(await remote.exists(cur))) {
+      await remote.mkdir(cur);
       console.log(`  map aangemaakt: ${cur}`);
     }
     known.add(cur);
   }
 }
 
-async function listRemoteFiles(sftp, base, rel = '') {
+async function listRemoteFiles(remote, base, rel = '') {
   const out = [];
-  for (const item of await sftp.list(rel ? `${base}/${rel}` : base)) {
+  for (const item of await remote.list(rel ? `${base}/${rel}` : base)) {
     const childRel = rel ? `${rel}/${item.name}` : item.name;
-    if (item.type === 'd') out.push(...await listRemoteFiles(sftp, base, childRel));
+    if (item.dir) out.push(...await listRemoteFiles(remote, base, childRel));
     else out.push(childRel);
   }
   return out;
@@ -166,14 +163,15 @@ async function main() {
     console.error(`Onbekend doel "${targetName}". Beschikbaar: ${Object.keys(config.targets || {}).join(', ')}`);
     process.exit(1);
   }
-  const base = target.remotePath.replace(/\/+$/, '');
+  const { protocol, port } = connectionSettings(target);
+  let base = String(target.remotePath || '/').replace(/^\.?\/*/, protocol === 'ftp' ? '/' : '$&').replace(/\/+$/, '');
   const stateFile = join(ROOT, `.deploy-state-${targetName}.json`);
   const state = !flags.has('--full') && existsSync(stateFile) ? JSON.parse(readFileSync(stateFile, 'utf8')) : {};
 
   const files = listLocalFiles();
   const todo = changedFiles(files, state);
   const version = readFileSync(join(ROOT, 'includes/version.php'), 'utf8').match(/APP_VERSION',\s*'([^']+)'/)?.[1];
-  console.log(`AssetTrack ${version} -> ${targetName} (${target.username}@${target.host}:${base})`);
+  console.log(`AssetTrack ${version} -> ${targetName} (${protocol}: ${target.username}@${target.host}:${base || '/'})`);
   console.log(`${files.length} app-bestanden, ${todo.length} gewijzigd sinds de vorige deploy naar ${targetName}.`);
 
   if (flags.has('--dry-run') && !flags.has('--compare')) {
@@ -182,18 +180,39 @@ async function main() {
     if (!flags.has('--stale')) return;
   }
 
-  const { default: SftpClient } = await import('ssh2-sftp-client');
-  const sftp = new SftpClient();
-  const password = process.env.AT_DEPLOY_PASSWORD || (target.privateKey ? undefined : await askHidden(`Wachtwoord voor ${target.username}@${target.host}: `));
-  await sftp.connect({
-    host: target.host, port: target.port || 22, username: target.username, password,
-    privateKey: target.privateKey ? readFileSync(target.privateKey) : undefined,
-    readyTimeout: 30000,
-  });
+  const password = process.env.AT_DEPLOY_PASSWORD || target.password
+    || (target.privateKey ? undefined : await askHidden(`Wachtwoord voor ${target.username}@${target.host}: `));
+  const login = { host: target.host, port, username: target.username, password };
+  let remote;
+  if (protocol === 'sftp') {
+    remote = await connectSftp({ ...login, privateKey: target.privateKey ? readFileSync(target.privateKey) : undefined });
+  } else {
+    const certFile = join(ROOT, '.deploy-state-cert.json');
+    const certs = existsSync(certFile) ? JSON.parse(readFileSync(certFile, 'utf8')) : {};
+    remote = await connectFtp({
+      ...login,
+      knownCert: certs[target.host],
+      rememberCert: (id) => writeFileSync(certFile, JSON.stringify({ ...certs, [target.host]: id }, null, 1)),
+    });
+  }
+  console.log('Verbonden.');
 
   try {
-    if (!(await remoteExists(sftp, `${base}/includes/config.php`))) {
-      console.error(`Op ${base} staat geen includes/config.php. Is dit wel een bestaande AssetTrack-installatie? Deploy afgebroken.`);
+    let found = await remote.exists(`${base}/includes/config.php`);
+    if (!found && protocol === 'ftp' && base && await remote.exists('/includes/config.php')) {
+      // A separate FTP account starts inside the folder of its own site.
+      console.log(`Dit account komt direct in de map van de site uit; "${base}" wordt overgeslagen.`);
+      base = '';
+      found = true;
+    }
+    if (!found) {
+      console.error(`Op ${base || '/'} staat geen includes/config.php. Is dit wel een bestaande AssetTrack-installatie? Deploy afgebroken.`);
+      // Help to find the right folder: what is there, and is the site one level deeper?
+      const items = await remote.list(base || '/');
+      console.error(`In deze map staat: ${items.slice(0, 30).map((i) => i.name + (i.dir ? '/' : '')).join(', ') || 'niets'}`);
+      for (const { name } of items.filter((i) => i.dir).slice(0, 30)) {
+        if (await remote.exists(`${base}/${name}/includes/config.php`)) console.error(`AssetTrack staat wel in "${base}/${name}". Gebruik dat als "remotePath", als dit de goede site is.`);
+      }
       process.exitCode = 1;
       return;
     }
@@ -202,13 +221,13 @@ async function main() {
       const differs = [];
       const missing = [];
       for (const rel of files) {
-        let remote;
-        try { remote = await sftp.get(`${base}/${rel}`); } catch { missing.push(rel); continue; }
-        const remoteHash = createHash('sha1').update(remote).digest('hex');
+        const content = await remote.get(`${base}/${rel}`);
+        if (content === null) { missing.push(rel); delete state[rel]; continue; }
+        const remoteHash = createHash('sha1').update(content).digest('hex');
         const localHash = hashFile(join(ROOT, rel));
         // Ignore pure line-ending differences (CRLF vs LF) for text files.
         const norm = (b) => createHash('sha1').update(b.toString('latin1').replace(/\r\n/g, '\n')).digest('hex');
-        if (remoteHash === localHash || (!/\.(png|ico|jpg|gif|pdf)$/i.test(rel) && norm(remote) === norm(readFileSync(join(ROOT, rel))))) {
+        if (remoteHash === localHash || (!/\.(png|ico|jpg|gif|pdf)$/i.test(rel) && norm(content) === norm(readFileSync(join(ROOT, rel))))) {
           state[rel] = localHash;
         } else {
           differs.push(rel);
@@ -225,15 +244,15 @@ async function main() {
     if (!flags.has('--dry-run') && !flags.has('--compare')) {
       const knownDirs = new Set();
       for (const dir of ENSURE_DIRS) {
-        await ensureRemoteDir(sftp, base, dir, knownDirs);
+        await ensureRemoteDir(remote, base, dir, knownDirs);
         const guard = `${base}/${dir}/index.php`;
-        if (!(await remoteExists(sftp, guard))) await sftp.put(Buffer.from('<?php // Beveiligd'), guard);
+        if (!(await remote.exists(guard))) await remote.put(Buffer.from('<?php // Beveiligd'), guard);
       }
       let n = 0;
       for (const rel of todo) {
         const dir = rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : '';
-        if (dir) await ensureRemoteDir(sftp, base, dir, knownDirs);
-        await sftp.put(join(ROOT, rel), `${base}/${rel}`);
+        if (dir) await ensureRemoteDir(remote, base, dir, knownDirs);
+        await remote.put(readFileSync(join(ROOT, rel)), `${base}/${rel}`);
         state[rel] = hashFile(join(ROOT, rel));
         writeFileSync(stateFile, JSON.stringify(state, null, 1));
         console.log(`  [${++n}/${todo.length}] ${rel}`);
@@ -245,17 +264,18 @@ async function main() {
     if (flags.has('--stale')) {
       const local = new Set(files);
       const stale = [];
+      const top = await remote.list(base);
       for (const entry of APP_ENTRIES) {
-        const st = await sftp.stat(`${base}/${entry}`).catch(() => null);
+        const st = top.find((i) => i.name === entry);
         if (!st) continue;
-        const remote = st.isDirectory ? (await listRemoteFiles(sftp, `${base}/${entry}`)).map((f) => `${entry}/${f}`) : [entry];
-        stale.push(...remote.filter((f) => !local.has(f) && !isProtected(f)));
+        const found = st.dir ? (await listRemoteFiles(remote, `${base}/${entry}`)).map((f) => `${entry}/${f}`) : [entry];
+        stale.push(...found.filter((f) => !local.has(f) && !isProtected(f)));
       }
       console.log(stale.length ? 'Op de server, maar niet (meer) in het project (niet verwijderd):' : 'Geen verouderde bestanden gevonden.');
       stale.forEach((f) => console.log(`  ${f}`));
     }
   } finally {
-    await sftp.end();
+    await remote.end();
   }
 
   if (target.url && !flags.has('--dry-run') && !flags.has('--compare')) {

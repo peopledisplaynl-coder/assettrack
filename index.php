@@ -40,7 +40,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (empty($password)) $errors[] = 'Wachtwoord is verplicht.';
 
         if (empty($errors)) {
-            if (login($username, $password, $rememberMe)) {
+            if (loginIsBlocked($username)) {
+                $errors[] = 'Te veel mislukte inlogpogingen. Wacht ' . LOGIN_WINDOW_MINUTES . ' minuten en probeer het opnieuw.';
+            } elseif (login($username, $password, $rememberMe)) {
                 // Kwam de gebruiker hier via een niet-ingelogde scan van een
                 // QR-code/label (zie modules/assets/scan.php)? Dan sturen we
                 // na het inloggen terug naar precies dat device i.p.v. altijd
@@ -368,9 +370,10 @@ body {
 
 <script>
 if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./assets/sw.js')
-    .then(function(r){ console.log('SW ok'); })
-    .catch(function(e){ console.log('SW fout:', e); });
+    navigator.serviceWorker.getRegistrations().then(function (regs) {
+        regs.forEach(function (r) { if (/\/assets\/$/.test(r.scope)) r.unregister(); }); // van vóór 4.4.0
+    });
+    navigator.serviceWorker.register('<?= BASE_URL ?>/sw.js').catch(function () {});
 }
 // iOS
 if (/iphone|ipad|ipod/i.test(navigator.userAgent) && !navigator.standalone) {

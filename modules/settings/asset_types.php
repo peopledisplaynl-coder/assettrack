@@ -28,20 +28,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['form'] ?? '') === 'add_typ
     }
 }
 
-if (isset($_GET['toggle_type'])) {
-    $tid = (int)$_GET['toggle_type'];
+// Wijzigen alleen via POST met CSRF-token, nooit via een losse link
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['form'] ?? '') === 'toggle_type') {
+    $tid = (int)($_POST['type_id'] ?? 0);
     $t = queryOne("SELECT active FROM asset_types WHERE id = ?", [$tid]);
-    if ($t) {
+    if (!verifyCsrfToken($_POST['csrf_token'] ?? '')) {
+        $errors[] = 'Ongeldige CSRF token.';
+    } elseif ($t) {
         execute("UPDATE asset_types SET active = ? WHERE id = ?", [$t['active'] ? 0 : 1, $tid]);
         header('Location: ?tab=types&success=' . urlencode('Status gewijzigd'));
         exit;
     }
 }
 
-if (isset($_GET['delete_type'])) {
-    $tid = (int)$_GET['delete_type'];
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['form'] ?? '') === 'delete_type') {
+    $tid = (int)($_POST['type_id'] ?? 0);
     $used = queryOne("SELECT COUNT(*) as n FROM assets WHERE type = (SELECT name FROM asset_types WHERE id = ?)", [$tid]);
-    if ($used['n'] > 0) {
+    if (!verifyCsrfToken($_POST['csrf_token'] ?? '')) {
+        $errors[] = 'Ongeldige CSRF token.';
+    } elseif ($used['n'] > 0) {
         $errors[] = "Kan niet verwijderen — er zijn {$used['n']} assets van dit type.";
     } else {
         execute("DELETE FROM asset_types WHERE id = ?", [$tid]);
@@ -67,7 +72,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['form'] ?? '') === 'rename_
     }
 }
 
-if (isset($_GET['success'])) $success = htmlspecialchars($_GET['success']);
+if (isset($_GET['success'])) $success = (string)$_GET['success'];
 
 $types = query("SELECT t.*, COUNT(a.id) as asset_count
     FROM asset_types t
@@ -83,14 +88,14 @@ include __DIR__ . '/../../templates/header.php';
     <a href="<?= BASE_URL ?>/modules/settings/" class="btn btn-secondary">← Terug naar instellingen</a>
 </div>
 
-<?php if ($success): ?><div class="alert alert-success"><?= $success ?></div><?php endif; ?>
+<?php if ($success): ?><div class="alert alert-success"><?= htmlspecialchars($success) ?></div><?php endif; ?>
 <?php if (!empty($errors)): ?>
 <div class="alert alert-danger">
     <?php foreach ($errors as $e): ?><div><?= htmlspecialchars($e) ?></div><?php endforeach; ?>
 </div>
 <?php endif; ?>
 
-<div style="display:grid;grid-template-columns:1fr 320px;gap:20px;">
+<div class="layout-side" style="--side:320px;">
 
     <!-- Lijst -->
     <div class="card">
@@ -120,16 +125,21 @@ include __DIR__ . '/../../templates/header.php';
                             </span>
                         </td>
                         <td style="display:flex;gap:6px;">
-                            <button onclick="showRename(<?= $t['id'] ?>, '<?= htmlspecialchars($t['name'], ENT_QUOTES) ?>')"
+                            <button onclick="showRename(<?= $t['id'] ?>, <?= htmlspecialchars(json_encode($t['name']), ENT_QUOTES) ?>)"
                                     class="btn btn-sm btn-secondary">✏️ Hernoemen</button>
-                            <a href="?toggle_type=<?= $t['id'] ?>&tab=types"
-                               class="btn btn-sm btn-secondary">
-                                <?= $t['active'] ? 'Deactiveren' : 'Activeren' ?>
-                            </a>
+                            <form method="POST" style="margin:0;">
+                                <input type="hidden" name="csrf_token" value="<?= generateCsrfToken() ?>">
+                                <input type="hidden" name="form" value="toggle_type">
+                                <input type="hidden" name="type_id" value="<?= $t['id'] ?>">
+                                <button type="submit" class="btn btn-sm btn-secondary"><?= $t['active'] ? 'Deactiveren' : 'Activeren' ?></button>
+                            </form>
                             <?php if ($t['asset_count'] == 0): ?>
-                            <a href="?delete_type=<?= $t['id'] ?>&tab=types"
-                               onclick="return confirm('Type definitief verwijderen?')"
-                               class="btn btn-sm btn-danger">✕</a>
+                            <form method="POST" style="margin:0;" onsubmit="return confirm('Type definitief verwijderen?')">
+                                <input type="hidden" name="csrf_token" value="<?= generateCsrfToken() ?>">
+                                <input type="hidden" name="form" value="delete_type">
+                                <input type="hidden" name="type_id" value="<?= $t['id'] ?>">
+                                <button type="submit" class="btn btn-sm btn-danger">✕</button>
+                            </form>
                             <?php endif; ?>
                         </td>
                     </tr>

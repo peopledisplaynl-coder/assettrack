@@ -27,6 +27,7 @@ CREATE TABLE IF NOT EXISTS locations (
     email VARCHAR(255),
     logo_path VARCHAR(500),
     theme_color VARCHAR(7) NULL,
+    reminder_emails TEXT NULL,
     active TINYINT(1) DEFAULT 1,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (organisation_id) REFERENCES organisations(id) ON DELETE CASCADE
@@ -224,6 +225,23 @@ CREATE TABLE IF NOT EXISTS companies (
     -- Leeg/NULL = automatisch het domein van het huidige verzoek gebruiken (oud gedrag).
     -- Zie modules/settings/scan_domain.php.
     scan_base_url VARCHAR(255) NULL,
+    -- E-mailherinneringen, zie includes/reminders.php
+    reminder_enabled TINYINT(1) NOT NULL DEFAULT 0,
+    reminder_frequency VARCHAR(10) NOT NULL DEFAULT 'weekly',
+    reminder_weekday TINYINT NOT NULL DEFAULT 1,
+    reminder_recipients TEXT NULL,
+    reminder_from VARCHAR(255) NULL,
+    reminder_warranty_days INT NOT NULL DEFAULT 60,
+    reminder_replace_months INT NOT NULL DEFAULT 3,
+    reminder_repair_days INT NOT NULL DEFAULT 30,
+    reminder_last_sent DATETIME NULL,
+    reminder_last_result VARCHAR(255) NULL,
+    app_url VARCHAR(255) NULL,
+    cron_key VARCHAR(64) NULL,
+    -- Uitleen en meldingen, zie includes/service.php
+    loan_terms TEXT NULL,
+    public_reports TINYINT(1) NOT NULL DEFAULT 0,
+    issue_notify TINYINT(1) NOT NULL DEFAULT 0,
     app_name VARCHAR(100) DEFAULT 'AssetTrack',
     app_logo VARCHAR(500) NULL,
     theme_primary VARCHAR(7) DEFAULT '#2563eb',
@@ -284,6 +302,87 @@ CREATE TABLE IF NOT EXISTS remember_tokens (
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     UNIQUE KEY unique_selector (selector),
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS login_attempts (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    account_key VARCHAR(80) NOT NULL,
+    ip_address VARCHAR(45) NOT NULL DEFAULT '',
+    attempted_at DATETIME NOT NULL,
+    KEY idx_attempted_at (attempted_at)
+);
+
+CREATE TABLE IF NOT EXISTS inventory_rounds (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(255) NOT NULL,
+    location_id INT NOT NULL,
+    room VARCHAR(100) NULL,
+    asset_type VARCHAR(100) NULL,
+    status VARCHAR(10) NOT NULL DEFAULT 'open',
+    started_by INT NULL,
+    started_at DATETIME NOT NULL,
+    closed_by INT NULL,
+    closed_at DATETIME NULL,
+    FOREIGN KEY (location_id) REFERENCES locations(id) ON DELETE CASCADE,
+    FOREIGN KEY (started_by) REFERENCES users(id) ON DELETE SET NULL,
+    FOREIGN KEY (closed_by) REFERENCES users(id) ON DELETE SET NULL
+);
+
+CREATE TABLE IF NOT EXISTS inventory_items (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    round_id INT NOT NULL,
+    asset_id INT NULL,
+    asset_number VARCHAR(50) NOT NULL,
+    description VARCHAR(255) NULL,
+    expected_room VARCHAR(100) NULL,
+    expected TINYINT(1) NOT NULL DEFAULT 1,
+    found_at DATETIME NULL,
+    found_by INT NULL,
+    found_room VARCHAR(100) NULL,
+    note VARCHAR(255) NULL,
+    UNIQUE KEY unique_round_asset (round_id, asset_id),
+    FOREIGN KEY (round_id) REFERENCES inventory_rounds(id) ON DELETE CASCADE,
+    FOREIGN KEY (asset_id) REFERENCES assets(id) ON DELETE SET NULL,
+    FOREIGN KEY (found_by) REFERENCES users(id) ON DELETE SET NULL
+);
+
+CREATE TABLE IF NOT EXISTS asset_loans (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    asset_id INT NOT NULL,
+    borrower VARCHAR(255) NOT NULL,
+    loaned_at DATETIME NOT NULL,
+    loaned_by INT NULL,
+    due_date DATE NULL,
+    note VARCHAR(500) NULL,
+    signature MEDIUMTEXT NULL,
+    prev_status VARCHAR(30) NULL,
+    prev_assigned_to VARCHAR(255) NULL,
+    returned_at DATETIME NULL,
+    returned_by INT NULL,
+    return_note VARCHAR(500) NULL,
+    FOREIGN KEY (asset_id) REFERENCES assets(id) ON DELETE CASCADE,
+    FOREIGN KEY (loaned_by) REFERENCES users(id) ON DELETE SET NULL,
+    FOREIGN KEY (returned_by) REFERENCES users(id) ON DELETE SET NULL
+);
+
+CREATE TABLE IF NOT EXISTS asset_issues (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    asset_id INT NOT NULL,
+    description TEXT NOT NULL,
+    reported_by INT NULL,
+    reporter_name VARCHAR(100) NULL,
+    created_at DATETIME NOT NULL,
+    status VARCHAR(10) NOT NULL DEFAULT 'open',
+    supplier VARCHAR(255) NULL,
+    cost DECIMAL(10,2) NULL,
+    work_notes TEXT NULL,
+    prev_status VARCHAR(30) NULL,
+    resolved_at DATETIME NULL,
+    resolved_by INT NULL,
+    KEY idx_issue_status (status),
+    FOREIGN KEY (asset_id) REFERENCES assets(id) ON DELETE CASCADE,
+    FOREIGN KEY (reported_by) REFERENCES users(id) ON DELETE SET NULL,
+    FOREIGN KEY (resolved_by) REFERENCES users(id) ON DELETE SET NULL
 );
 
 -- ─── Standaard permissies ────────────────────────────────────────────────────
@@ -347,7 +446,17 @@ INSERT IGNORE INTO role_permissions (role, permission_key, enabled) VALUES
 -- user KB
 ('user','view_kb',1),
 ('user','manage_kb',0),
-('user','manage_appearance',0);
+('user','manage_appearance',0),
+-- inventarisatie
+('superadmin','do_inventory',1),
+('admin','do_inventory',1),
+('user','do_inventory',1),
+('visitor','do_inventory',0),
+-- uitleen
+('superadmin','manage_loans',1),
+('admin','manage_loans',1),
+('user','manage_loans',1),
+('visitor','manage_loans',0);
 
 -- ─── Standaard asset types ───────────────────────────────────────────────────
 
@@ -370,7 +479,7 @@ INSERT IGNORE INTO brands (name) VALUES
 ('Acer'),('Apple'),('Asus'),('Brother'),('Canon'),
 ('Cisco'),('Dell'),('Epson'),('Google'),('HP'),
 ('Lenovo'),('LG'),('Microsoft'),('Philips'),
-('Prowse'),('Samsung'),('TP-Link'),('Ubiquiti'),('Overig');
+('Prowise'),('Samsung'),('TP-Link'),('Ubiquiti'),('Overig');
 
 -- ─── Standaard organisatie ───────────────────────────────────────────────────
 -- Naam wordt overschreven door installer via: UPDATE organisations SET name = ? WHERE id = 1

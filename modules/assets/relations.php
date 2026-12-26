@@ -25,7 +25,7 @@ if (isset($_GET['search'])) {
         $where[]  = "a.id != ?";
         $params[] = $excludeId;
     }
-    if ($locationId && getRole() !== 'superadmin') {
+    if (getRole() !== 'superadmin') { // zonder gekozen locatie (0): geen resultaten
         $where[]  = "a.location_id = ?";
         $params[] = $locationId;
     }
@@ -62,7 +62,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $validTypes = ['peripheral', 'child', 'replacement', 'network'];
         if (!in_array($relationType, $validTypes)) $relationType = 'peripheral';
 
-        if ($assetId && $relatedId && $assetId !== $relatedId) {
+        if (!canEditAsset(getAssetById($assetId)) || !canViewAsset(getAssetById($relatedId))) {
+            denyAccess('U heeft geen rechten om deze assets te koppelen.');
+        }
+        if ($assetId !== $relatedId) {
             try {
                 execute(
                     "INSERT IGNORE INTO asset_relations (asset_id, related_id, relation_type, notes)
@@ -86,7 +89,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($action === 'delete') {
         $relationId = (int)($_POST['relation_id'] ?? 0);
-        if ($relationId) {
+        $relation = $relationId ? queryOne("SELECT * FROM asset_relations WHERE id = ?", [$relationId]) : null;
+        if ($relation) {
+            // Ontkoppelen kan vanaf beide kanten, dus bewerkrecht op één van beide is genoeg.
+            if (!canEditAsset(getAssetById((int)$relation['asset_id'])) && !canEditAsset(getAssetById((int)$relation['related_id']))) {
+                denyAccess('U heeft geen rechten om deze koppeling te verwijderen.');
+            }
             execute("DELETE FROM asset_relations WHERE id = ?", [$relationId]);
             logAudit('UNRELATE', 'asset_relations', $assetId, ['relation_id' => $relationId], null);
         }

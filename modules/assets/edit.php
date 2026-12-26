@@ -15,12 +15,8 @@ if (!$asset) {
     exit;
 }
 
-if (!canEditLocation((int)$asset['location_id'])) {
-    die('<div style="font-family:sans-serif;padding:40px;text-align:center;">
-        <h2 style="color:#dc2626;">Geen toegang</h2>
-        <p>U heeft geen bewerkrechten voor deze locatie.</p>
-        <a href="' . BASE_URL . '/modules/assets/">← Terug</a>
-    </div>');
+if (!canEditAsset($asset)) {
+    denyAccess('U heeft geen bewerkrechten voor deze locatie.');
 }
 
 // Kan deze gebruiker het asset naar een andere locatie verplaatsen?
@@ -31,6 +27,7 @@ $canChangeLocation = count($userLocations) > 1;
 
 $errors  = [];
 $success = '';
+$assetTitle = $asset['asset_number'];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!verifyCsrfToken($_POST['csrf_token'] ?? '')) {
@@ -60,6 +57,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         'warranty_end_date'        => trim($_POST['warranty_end_date'] ?? '') ?: null,
         'depreciation_years'       => (int)($_POST['depreciation_years'] ?? 5),
         'autoupdate_expiry'        => trim($_POST['autoupdate_expiry'] ?? '') ?: null,
+        'replacement_due_date'     => trim($_POST['replacement_due_date'] ?? ($asset['replacement_due_date'] ?? '')) ?: null,
         'advised_replacement_date' => trim($_POST['advised_replacement_date'] ?? '') ?: null,
         'mac_address'              => trim($_POST['mac_address'] ?? ''),
         'lan_ip_address'           => trim($_POST['lan_ip_address'] ?? ''),
@@ -115,7 +113,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             // Assetnummer apart updaten als het gewijzigd is
             if ($newAssetNumber !== $asset['asset_number']) {
                 execute("UPDATE assets SET asset_number = ? WHERE id = ?", [$newAssetNumber, $id]);
-                $asset['asset_number'] = $newAssetNumber;
+                $asset['asset_number'] = $assetTitle = $newAssetNumber;
             }
             registerBrandUsage($data['brand']);
             logAudit('UPDATE', 'assets', $id, $oldValues, array_merge($asset, $data));
@@ -125,6 +123,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } catch (Exception $e) {
             $errors[] = 'Fout bij opslaan: ' . $e->getMessage();
         }
+    }
+    if ($errors) {
+        // Niets opgeslagen: laat zien wat er is ingevuld, niet de oude waarden.
+        $asset = array_merge($asset, $data, ['asset_number' => $newAssetNumber]);
     }
 }
 
@@ -141,7 +143,7 @@ include __DIR__ . '/../../templates/header.php';
 ?>
 
 <div class="page-header">
-    <h1>Asset bewerken: <?= htmlspecialchars($asset['asset_number']) ?></h1>
+    <h1>Asset bewerken: <?= htmlspecialchars($assetTitle) ?></h1>
     <div style="display:flex;gap:10px;">
         <a href="<?= BASE_URL ?>/modules/assets/view.php?id=<?= $asset['id'] ?>" class="btn btn-secondary">Bekijken</a>
         <a href="<?= htmlspecialchars(getAssetsListUrl()) ?>" class="btn btn-secondary">← Terug</a>
@@ -234,6 +236,9 @@ include __DIR__ . '/../../templates/header.php';
                     <label>Ruimte</label>
                     <select name="room" id="roomSelect" class="form-control">
                         <option value="">- Kies ruimte -</option>
+                        <?php if (!empty($asset['room']) && !in_array($asset['room'], array_column($rooms, 'name'), true)): ?>
+                        <option value="<?= htmlspecialchars($asset['room']) ?>" selected><?= htmlspecialchars($asset['room']) ?> (niet in de ruimtelijst)</option>
+                        <?php endif; ?>
                         <?php foreach ($rooms as $room): ?>
                         <option value="<?= htmlspecialchars($room['name']) ?>"
                                 <?= $asset['room'] === $room['name'] ? 'selected' : '' ?>>
@@ -302,6 +307,12 @@ include __DIR__ . '/../../templates/header.php';
                     <label>Afschrijvingstermijn (jaren)</label>
                     <input type="number" name="depreciation_years" class="form-control" id="depreciation_years"
                            value="<?= htmlspecialchars($asset['depreciation_years'] ?? 5) ?>" min="1" max="20">
+                </div>
+                <div class="form-group">
+                    <label>Vervangingsdatum (handmatig)</label>
+                    <input type="date" name="replacement_due_date" class="form-control"
+                           value="<?= htmlspecialchars($asset['replacement_due_date'] ?? '') ?>">
+                    <small style="color:#6b7280;">Leeg laten = aankoopdatum + afschrijvingstermijn.</small>
                 </div>
                 <div class="form-group">
                     <label>Advies vervangingsdatum</label>

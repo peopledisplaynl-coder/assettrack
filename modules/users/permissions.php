@@ -27,6 +27,8 @@ $permissionGroups = [
         'import_assets' => ['label' => 'Assets importeren',     'icon' => '📤'],
         'scan_assets'   => ['label' => 'QR Scanner gebruiken',  'icon' => '📷'],
         'print_labels'  => ['label' => 'Labels afdrukken',      'icon' => '🏷️'],
+        'manage_loans'  => ['label' => 'Uitlenen en innemen',  'icon' => '🔁'],
+        'do_inventory'  => ['label' => 'Inventarisatie uitvoeren', 'icon' => '📋'],
     ],
     'Rapporten' => [
         'view_reports'  => ['label' => 'Rapporten bekijken',    'icon' => '📊'],
@@ -53,6 +55,8 @@ $roleLabels = [
 // POST: sla permissies op
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && verifyCsrfToken($_POST['csrf_token'] ?? '')) {
     try {
+        $permissionRows = fn() => array_column(query("SELECT CONCAT(role, '.', permission_key) AS k, enabled FROM role_permissions WHERE role <> 'superadmin'"), 'enabled', 'k');
+        $before = $permissionRows();
         foreach ($roles as $role) {
             foreach (array_merge(...array_values($permissionGroups)) as $key => $info) {
                 $enabled = isset($_POST['perm'][$role][$key]) ? 1 : 0;
@@ -77,6 +81,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && verifyCsrfToken($_POST['csrf_token'
                 }
             }
         }
+
+        $changed = array_diff_assoc($permissionRows(), $before);
+        if ($changed) logAudit('UPDATE', 'role_permissions', 0, array_intersect_key($before, $changed), $changed);
 
         $success = 'Rechten succesvol opgeslagen.';
     } catch (Exception $e) {

@@ -12,6 +12,9 @@ $success = '';
 
 $sourceId     = (int)($_GET['source_id'] ?? $_POST['source_id'] ?? 0);
 $sourceAsset  = $sourceId ? getAssetById($sourceId) : null;
+if ($sourceAsset && !canViewAsset($sourceAsset)) {
+    denyAccess('Dit asset hoort bij een locatie waar u geen toegang toe heeft.');
+}
 $locationId   = getLocationId();
 
 // Kopieerbare velden met labels
@@ -40,13 +43,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'copy'
     if (!verifyCsrfToken($_POST['csrf_token'] ?? '')) {
         $errors[] = 'Ongeldige CSRF token.';
     } else {
-        $targetIds    = array_map('intval', $_POST['target_ids'] ?? []);
+        $postedIds    = (array)($_POST['target_ids'] ?? []);
+        $targetIds    = filterAssetIds($postedIds, true);
         $selectedCopy = $_POST['copy_fields'] ?? [];
         $srcId        = (int)($_POST['source_id'] ?? 0);
         $source       = getAssetById($srcId);
 
-        if (!$source) {
+        if (!canViewAsset($source)) {
             $errors[] = 'Bronasset niet gevonden.';
+        } elseif (!empty($postedIds) && empty($targetIds)) {
+            $errors[] = 'U heeft geen bewerkrechten voor de gekozen assets.';
         } elseif (empty($targetIds)) {
             $errors[] = 'Geen doeласsets geselecteerd.';
         } elseif (empty($selectedCopy)) {

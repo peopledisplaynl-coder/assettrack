@@ -1,10 +1,8 @@
 <?php
-
-ini_set('display_errors', 1);
-error_reporting(E_ALL);
 require_once __DIR__ . '/../../includes/db.php';
 require_once __DIR__ . '/../../includes/auth.php';
 require_once __DIR__ . '/../../includes/functions.php';
+require_once __DIR__ . '/../../includes/user_locations.php';
 requireLogin();
 requirePermission('manage_users');
 
@@ -30,13 +28,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (strlen($password) < 8) $errors[] = 'Wachtwoord moet minimaal 8 tekens zijn.';
         if ($password !== $password2) $errors[] = 'Wachtwoorden komen niet overeen.';
 
-        // Admin mag geen superadmin aanmaken
-        if (getRole() === 'admin' && $data['role'] === 'superadmin') {
-            $errors[] = 'U mag geen superadmin aanmaken.';
-        }
-
-        $allowedRoles = ['superadmin', 'admin', 'user', 'visitor'];
-        if (!in_array($data['role'], $allowedRoles)) $errors[] = 'Ongeldige rol.';
+        // Nooit een hogere rol uitdelen dan je zelf hebt.
+        if (!in_array($data['role'], manageableRoles(), true)) $errors[] = 'U mag deze rol niet toekennen.';
 
         if (empty($errors)) {
             // Check uniek
@@ -50,17 +43,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 $userId = queryOne("SELECT LAST_INSERT_ID() as id")['id'];
 
-                // Voeg locatie rechten toe
-                $userLocations = getUserLocations(); // Locaties waar de huidige gebruiker toegang toe heeft
-                foreach ($userLocations as $location) {
-                    $canView = isset($_POST['location_' . $location['id'] . '_view']) ? 1 : 0;
-                    $canEdit = isset($_POST['location_' . $location['id'] . '_edit']) ? 1 : 0;
-
-                    if ($canView || $canEdit) {
-                        execute("INSERT INTO user_locations (user_id, location_id, can_view, can_edit) VALUES (?, ?, ?, ?)",
-                            [$userId, $location['id'], $canView, $canEdit]);
-                    }
-                }
+                saveLocationRights((int)$userId, postedLocationRights($_POST));
+                logAudit('INSERT', 'users', (int)$userId, null, ['username' => $data['username'], 'role' => $data['role'], 'active' => $data['active']]);
 
                 header('Location: ' . BASE_URL . '/modules/users/?success=Gebruiker+succesvol+aangemaakt');
                 exit;
@@ -114,7 +98,9 @@ include __DIR__ . '/../../templates/header.php';
                     <?php if (getRole() === 'superadmin'): ?>
                     <option value="superadmin" <?= $data['role'] === 'superadmin' ? 'selected' : '' ?>>Superadmin</option>
                     <?php endif; ?>
+                    <?php if (in_array('admin', manageableRoles(), true)): ?>
                     <option value="admin"   <?= $data['role'] === 'admin'   ? 'selected' : '' ?>>Admin</option>
+                    <?php endif; ?>
                     <option value="user"    <?= $data['role'] === 'user'    ? 'selected' : '' ?>>User</option>
                     <option value="visitor" <?= $data['role'] === 'visitor' ? 'selected' : '' ?>>Visitor</option>
                 </select>
@@ -126,27 +112,7 @@ include __DIR__ . '/../../templates/header.php';
                 </label>
             </div>
 
-            <div class="form-group">
-                <label><strong>Locatie rechten:</strong></label>
-                <div style="margin-top:10px;">
-                    <?php
-                    $userLocations = getUserLocations();
-                    foreach ($userLocations as $location):
-                    ?>
-                    <div style="margin-bottom:10px;padding:10px;border:1px solid #ddd;border-radius:4px;">
-                        <strong><?= htmlspecialchars($location['org_name'] . ' - ' . $location['name']) ?></strong><br>
-                        <label style="margin-right:20px;">
-                            <input type="checkbox" name="location_<?= $location['id'] ?>_view" value="1">
-                            Kan bekijken
-                        </label>
-                        <label>
-                            <input type="checkbox" name="location_<?= $location['id'] ?>_edit" value="1">
-                            Kan bewerken
-                        </label>
-                    </div>
-                    <?php endforeach; ?>
-                </div>
-            </div>
+            <?php renderLocationRights($_POST ? postedLocationRights($_POST) : []); ?>
 
             <div style="display:flex;gap:10px;margin-top:20px;">
                 <button type="submit" class="btn btn-primary">Gebruiker aanmaken</button>

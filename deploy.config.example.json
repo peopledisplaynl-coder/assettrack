@@ -2,17 +2,17 @@
   "default": "test",
   "targets": {
     "test": {
-      "host": "VUL-IN.ssh.w2.strato.hosting",
-      "port": 22,
+      "host": "VUL-IN",
+      "port": 21,
       "username": "VUL-IN",
-      "remotePath": "/VUL-IN",
-      "url": "https://VUL-IN"
+      "remotePath": "/",
+      "url": "https://assettest.peopledisplay.nl"
     },
     "productie": {
-      "host": "VUL-IN.ssh.w2.strato.hosting",
-      "port": 22,
+      "host": "VUL-IN",
+      "port": 21,
       "username": "VUL-IN",
-      "remotePath": "/mijnict",
+      "remotePath": "/",
       "url": "https://mijnict.peopledisplay.nl"
     }
   }

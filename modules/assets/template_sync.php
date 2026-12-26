@@ -48,11 +48,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'sync'
     if (!verifyCsrfToken($_POST['csrf_token'] ?? '')) {
         $errors[] = 'Ongeldige CSRF token.';
     } else {
-        $assetIds     = array_map('intval', $_POST['asset_ids'] ?? []);
+        $postedIds    = (array)($_POST['asset_ids'] ?? []);
+        $assetIds     = filterAssetIds($postedIds, true);
         $syncSelected = $_POST['sync_fields'] ?? [];
 
         if (empty($assetIds)) {
-            $errors[] = 'Geen assets geselecteerd.';
+            $errors[] = $postedIds ? 'U heeft geen bewerkrechten voor de gekozen assets.' : 'Geen assets geselecteerd.';
         } elseif (empty($syncSelected)) {
             $errors[] = 'Selecteer minimaal één veld om te synchroniseren.';
         } else {

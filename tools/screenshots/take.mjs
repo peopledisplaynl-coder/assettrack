@@ -107,6 +107,25 @@ const openAsset = async (page, search) => {
   await shot(labelPage, '18-labels-voorbeeld');
   if (preview) await preview.close();
 
+  await go(page, '/modules/loans/');
+  await shot(page, '47-uitleen');
+  await go(page, '/modules/loans/loan.php?asset=20');
+  await page.fill('#borrower', 'Groep 7, leerling 11');
+  await shot(page, '48-uitlenen');
+  await go(page, '/modules/issues/');
+  await shot(page, '49-meldingen');
+  await go(page, '/modules/issues/issue.php?id=3');
+  await shot(page, '50-melding');
+  await go(page, '/modules/inventory/');
+  await shot(page, '43-inventarisatie');
+  await go(page, '/modules/inventory/round.php?id=1');
+  await shot(page, '45-inventarisatie-resultaat');
+  await go(page, '/modules/settings/reminders.php');
+  await page.locator('ol code').evaluate((el) => { el.textContent = '/var/www/vhosts/lindewaard.example/assettrack/cron.php'; });
+  await page.check('input[name="enabled"]');
+  await page.fill('#rAll', 'ict@lindewaard.example');
+  await shot(page, '46-herinneringen');
+
   await go(page, '/modules/reports/index.php');
   await shot(page, '19-rapporten');
   await go(page, '/modules/reports/generate.php?type=per_room');
@@ -150,6 +169,14 @@ const openAsset = async (page, search) => {
   await shot(page, '41-mobiel-menu');
   await go(page, '/modules/assets/index.php');
   await shot(page, '42-mobiel-assets');
+  await go(page, '/modules/inventory/');
+  await page.getByRole('button', { name: 'Ronde starten' }).click();
+  await page.waitForURL(/scan\.php/);
+  for (const nr of ['AT-00003', 'AT-00002', 'AT-00001']) {
+    await page.fill('#invCode', nr); await page.keyboard.press('Enter');
+  }
+  await page.locator('#invLog li').nth(2).waitFor();
+  await shot(page, '44-inventarisatie-scannen');
   await browser.close();
 }
 

@@ -11,17 +11,17 @@ $page       = max(1, (int)($_GET['page'] ?? 1));
 $perPage    = 25;
 $offset     = ($page - 1) * $perPage;
 $filterUser = (int)($_GET['user'] ?? 0);
-$filterDate = $_GET['date'] ?? '';
+$filterDate = is_string($_GET['date'] ?? null) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $_GET['date']) ? $_GET['date'] : '';
 
-$sql    = "SELECT al.*, u.username FROM audit_log al LEFT JOIN users u ON al.user_id = u.id WHERE 1=1";
+$where  = ' WHERE 1=1';
 $params = [];
-if ($filterUser) { $sql .= " AND al.user_id = ?"; $params[] = $filterUser; }
-if ($filterDate) { $sql .= " AND DATE(al.created_at) = ?"; $params[] = $filterDate; }
+if ($filterUser) { $where .= " AND al.user_id = ?"; $params[] = $filterUser; }
+if ($filterDate) { $where .= " AND DATE(al.created_at) = ?"; $params[] = $filterDate; }
 
-$totalRows = queryOne("SELECT COUNT(*) as c FROM audit_log al WHERE 1=1" .
-    ($filterUser ? " AND al.user_id = $filterUser" : '') .
-    ($filterDate ? " AND DATE(al.created_at) = '$filterDate'" : ''))['c'] ?? 0;
+$totalRows = queryOne("SELECT COUNT(*) as c FROM audit_log al" . $where, $params)['c'] ?? 0;
 
+$sql  = "SELECT al.*, u.username, a.asset_number, a.brand, a.model FROM audit_log al LEFT JOIN users u ON al.user_id = u.id
+         LEFT JOIN assets a ON al.table_name IN ('assets','asset_relations') AND al.record_id = a.id" . $where;
 $sql .= " ORDER BY al.created_at DESC LIMIT $perPage OFFSET $offset";
 $logs = query($sql, $params);
 $users = query("SELECT id, username FROM users ORDER BY username");
@@ -31,7 +31,6 @@ $phpVersion   = PHP_VERSION;
 $mysqlVersion = queryOne("SELECT VERSION() as v")['v'] ?? 'onbekend';
 $assetCount   = queryOne("SELECT COUNT(*) as c FROM assets")['c'] ?? 0;
 $userCount    = queryOne("SELECT COUNT(*) as c FROM users WHERE active=1")['c'] ?? 0;
-$installAccessible = @file_get_contents('http://localhost' . BASE_URL . '/install/index.php') !== false;
 
 $totalPages = (int)ceil($totalRows / $perPage);
 $pageTitle  = 'Systeem & Audit log';
@@ -85,19 +84,17 @@ include __DIR__ . '/../../templates/header.php';
 
         <table class="data-table">
             <thead>
-                <tr><th>Datum/tijd</th><th>Gebruiker</th><th>Actie</th><th>Tabel</th><th>Record</th><th>IP</th></tr>
+                <tr><th>Datum/tijd</th><th>Gebruiker</th><th>Wat</th><th>IP</th></tr>
             </thead>
             <tbody>
             <?php if (empty($logs)): ?>
-                <tr><td colspan="6" style="text-align:center;padding:20px;">Geen log-regels gevonden.</td></tr>
+                <tr><td colspan="4" style="text-align:center;padding:20px;">Geen log-regels gevonden.</td></tr>
             <?php else: ?>
                 <?php foreach ($logs as $log): ?>
                 <tr>
                     <td><?= date('d-m-Y H:i:s', strtotime($log['created_at'])) ?></td>
                     <td><?= htmlspecialchars($log['username'] ?? 'systeem') ?></td>
-                    <td><?= htmlspecialchars($log['action']) ?></td>
-                    <td><?= htmlspecialchars($log['table_name'] ?? '') ?></td>
-                    <td><?= htmlspecialchars($log['record_id'] ?? '') ?></td>
+                    <td><?= htmlspecialchars(implode(' ', describeActivity($log))) ?></td>
                     <td><?= htmlspecialchars($log['ip_address'] ?? '') ?></td>
                 </tr>
                 <?php endforeach; ?>

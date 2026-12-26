@@ -1,6 +1,4 @@
 <?php
-ini_set('display_errors', 1);
-error_reporting(E_ALL);
 require_once __DIR__ . '/../../includes/db.php';
 require_once __DIR__ . '/../../includes/auth.php';
 require_once __DIR__ . '/../../includes/functions.php';
@@ -8,6 +6,9 @@ require_once __DIR__ . '/../../includes/functions.php';
 requireLogin();
 requirePermission('add_assets');
 requireLocation();
+if (getRole() !== 'superadmin' && !canEditLocation(getLocationId())) {
+    denyAccess('U heeft voor deze locatie alleen leesrechten en kunt er geen assets toevoegen.');
+}
 
 $errors  = [];
 $success = '';
@@ -111,7 +112,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $relatedId    = (int)($rel['related_id'] ?? 0);
                 $relationType = $rel['relation_type'] ?? 'peripheral';
                 $relNotes     = $rel['notes'] ?? null;
-                if ($relatedId && $relatedId !== $assetId) {
+                if (!in_array($relationType, ['peripheral', 'child', 'replacement', 'network'], true)) $relationType = 'peripheral';
+                if ($relatedId && $relatedId !== $assetId && canViewAsset(getAssetById($relatedId))) {
                     try {
                         execute(
                             "INSERT IGNORE INTO asset_relations (asset_id, related_id, relation_type, notes) VALUES (?, ?, ?, ?)",

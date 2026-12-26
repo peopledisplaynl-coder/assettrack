@@ -59,7 +59,9 @@ test('main pages load without PHP errors', async ({ page }) => {
   for (const path of ['/modules/assets/index.php', '/modules/assets/search_all.php', '/modules/assets/bulk_edit.php',
     '/modules/labels/index.php', '/modules/reports/index.php', '/modules/kb/index.php', '/modules/settings/index.php',
     '/modules/settings/locations.php', '/modules/settings/scan_domain.php', '/modules/users/index.php',
-    '/modules/users/profile.php', '/modules/assets/import.php', '/modules/assets/templates.php', '/select_location.php']) {
+    '/modules/users/profile.php', '/modules/assets/import.php', '/modules/assets/templates.php', '/select_location.php',
+    '/modules/inventory/', '/modules/inventory/round.php?id=1', '/modules/settings/reminders.php',
+    '/modules/settings/service.php', '/modules/loans/', '/modules/loans/?show=history', '/modules/loans/receipt.php?id=1', '/modules/issues/', '/modules/issues/?show=done', '/modules/assets/view.php?id=1']) {
     const res = await page.goto(path);
     expect(res.status(), path).toBe(200);
     await expect(page.locator('body'), path).not.toContainText(/Fatal error|Warning:|Notice:|Deprecated:/);
@@ -94,5 +96,5 @@ test('import: a CSV with byte-order mark (Excel "CSV UTF-8") shows clean column 
   await page.selectOption('select[name="location_id"]', { label: 'KC Het Vlinderveld' });
   await page.setInputFiles('input[type="file"]', 'tools/demo/demo_import.csv');
   await page.locator('main form button[type="submit"]').last().click();
-  await expect(page.locator('select[name="mapping[Assetnummer]"]')).toHaveCount(1);
+  await expect(page.locator('select[aria-label="Assetnummer"]')).toHaveValue('asset_number');
 });

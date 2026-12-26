@@ -582,3 +582,18 @@ textarea.form-control { resize: vertical; min-height: 100px; }
     body { background: white; }
     .card { box-shadow: none; border: 1px solid #ddd; }
 }
+
+/* Page with a side column: next to each other on a wide screen, below each other on a phone. */
+.layout-side { display: grid; grid-template-columns: minmax(0, 1fr) var(--side, 320px); gap: 20px; align-items: start; }
+.layout-side > * { min-width: 0; }
+@media (max-width: 900px) {
+    .layout-side { grid-template-columns: minmax(0, 1fr); }
+    .card-body { overflow-x: auto; }
+    .card-body img, .card-body pre { max-width: 100%; }
+}
+a.stat-card { color: inherit; text-decoration: none; }
+.activity-content a { color: #1a2332; font-weight: 600; text-decoration: none; }
+.activity-content a:hover { text-decoration: underline; }
+.data-table td a:not(.btn) { color: #1d4ed8; text-decoration: none; }
+.data-table td a:not(.btn):hover { text-decoration: underline; }
+.page-header p a { color: #1d4ed8; text-decoration: none; }

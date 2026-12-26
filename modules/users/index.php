@@ -13,8 +13,19 @@ $roleFilter = $_GET['role'] ?? '';
 $sql    = "SELECT * FROM users WHERE 1=1";
 $params = [];
 
-if (getRole() === 'admin') {
-    $sql .= " AND role != 'superadmin'";
+$roles = manageableRoles();
+$sql .= " AND role IN (" . implode(',', array_fill(0, count($roles), '?')) . ")";
+array_push($params, ...$roles);
+if (getRole() !== 'superadmin') {
+    // Alleen jezelf, collega's met een gedeelde locatie en accounts zonder locatie
+    $sql .= " AND (id = ?
+                OR EXISTS (SELECT 1 FROM user_locations t
+                           JOIN user_locations m ON m.location_id = t.location_id AND m.user_id = ?
+                           WHERE t.user_id = users.id AND (t.can_view = 1 OR t.can_edit = 1)
+                             AND (m.can_view = 1 OR m.can_edit = 1))
+                OR NOT EXISTS (SELECT 1 FROM user_locations t
+                               WHERE t.user_id = users.id AND (t.can_view = 1 OR t.can_edit = 1)))";
+    array_push($params, getUserId(), getUserId());
 }
 if ($roleFilter) {
     $sql .= " AND role = ?";
@@ -89,6 +100,9 @@ include __DIR__ . '/../../templates/header.php';
                     <td><span class="badge <?= $user['active'] ? 'badge-success' : 'badge-secondary' ?>"><?= $user['active'] ? 'Actief' : 'Inactief' ?></span></td>
                     <td><?= $user['last_login'] ? date('d-m-Y H:i', strtotime($user['last_login'])) : 'Nooit' ?></td>
                     <td class="actions">
+                        <?php if (!canManageUser($user)): ?>
+                        <span style="color:#6b7280;font-size:0.8rem;">Hoort ook bij een andere locatie; beheer door superadmin</span>
+                        <?php else: ?>
                         <a href="<?= BASE_URL ?>/modules/users/edit.php?id=<?= $user['id'] ?>" class="btn btn-sm btn-secondary">Bewerken</a>
                         <?php if ($user['id'] != getUserId()): ?>
                         <a href="<?= BASE_URL ?>/modules/users/toggle.php?id=<?= $user['id'] ?>&csrf=<?= generateCsrfToken() ?>"
@@ -96,6 +110,7 @@ include __DIR__ . '/../../templates/header.php';
                            onclick="return confirm('Weet u zeker dat u deze gebruiker wilt <?= $user['active'] ? 'deactiveren' : 'activeren' ?>?')">
                             <?= $user['active'] ? 'Deactiveren' : 'Activeren' ?>
                         </a>
+                        <?php endif; ?>
                         <?php endif; ?>
                     </td>
                 </tr>

@@ -51,8 +51,8 @@ function getDB(): PDO {
             error_log("Database verbindingsfout: " . $e->getMessage());
             die('<div style="font-family:sans-serif;padding:30px;color:#dc2626;">
                 <h2>Database verbindingsfout</h2>
-                <p>Controleer <code>includes/config.php</code></p>
-                <p><small>' . htmlspecialchars($e->getMessage()) . '</small></p>
+                <p>AssetTrack kan de database niet bereiken. Probeer het later opnieuw.</p>
+                <p><small>Beheerder: controleer <code>includes/config.php</code> en de foutenlog van de server.</small></p>
             </div>');
         }
     }

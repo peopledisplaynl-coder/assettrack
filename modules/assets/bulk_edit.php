@@ -148,13 +148,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'bulk_
     if (!verifyCsrfToken($_POST['csrf_token'] ?? '')) {
         $errors[] = 'Ongeldige CSRF token.';
     } else {
-        $assetIds   = array_map('intval', $_POST['asset_ids'] ?? []);
+        // Alleen assets op locaties met bewerkrecht; de rest wordt overgeslagen.
+        $postedIds  = (array)($_POST['asset_ids'] ?? []);
+        $assetIds   = filterAssetIds($postedIds, true);
         $fieldName  = $_POST['field_name'] ?? '';
         $fieldValue = $_POST['field_value'] ?? '';
         $clearField = isset($_POST['clear_field']);
 
         if (empty($assetIds)) {
-            $errors[] = 'Geen assets geselecteerd.';
+            $errors[] = $postedIds ? 'U heeft geen bewerkrechten voor de gekozen assets.' : 'Geen assets geselecteerd.';
         } elseif ($fieldName === 'delete_assets') {
             // Bulk verwijderen -- zelfde aanpak als op het asset-overzicht: eigen
             // permissie (delete_assets, los van edit_assets) en afbeeldingen eerst weg.
@@ -165,10 +167,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'bulk_
                 foreach ($assetIds as $aid) {
                     $asset = getAssetById($aid);
                     if ($asset) {
-                        $images = getAssetImages($aid);
-                        foreach ($images as $image) {
-                            deleteAssetImage($image['id'], $aid);
-                        }
                         deleteAsset($aid);
                         logAudit('DELETE', 'assets', $aid, $asset, null);
                         $deletedCount++;
@@ -230,20 +228,51 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'bulk_
                 }
             } else {
                 // Standaard veld
-                $value = $clearField ? null : ($fieldValue === '' ? null : $fieldValue);
-                foreach ($assetIds as $aid) {
-                    $old = getAssetById($aid);
-                    execute("UPDATE assets SET $fieldName = ? WHERE id = ?", [$value, $aid]);
-                    logAudit('BULK_UPDATE', 'assets', $aid, [$fieldName => $old[$fieldName] ?? null], [$fieldName => $value]);
-                    $updatedCount++;
+                $label      = $editableFields[$fieldName]['label'];
+                $valueError = null;
+                if ($fieldName === 'location_id') {
+                    // Verplaatsen: ook op de nieuwe locatie is bewerkrecht nodig.
+                    $value = (int)$fieldValue;
+                    $known = array_map('intval', array_column(getUserLocations(), 'id'));
+                    if ($clearField || !in_array($value, $known, true) || !canEditLocation($value)) {
+                        $valueError = 'Kies een locatie waarvoor u bewerkrechten heeft.';
+                    }
+                } elseif ($clearField) {
+                    $value = null;
+                    if (in_array($fieldName, ['status', 'business_critical'], true)) {
+                        $valueError = "'$label' kan niet worden leeggemaakt.";
+                    }
+                } else {
+                    [$value, $valueError] = validateBulkValue($fieldName, $label, $editableFields[$fieldName]['type'], (string)$fieldValue);
                 }
-                // Merk registreren
-                if ($fieldName === 'brand' && !empty($fieldValue)) {
-                    registerBrandUsage($fieldValue);
+
+                if ($valueError !== null) {
+                    $errors[] = $valueError . ' Er is niets gewijzigd.';
+                } else {
+                    try {
+                        beginTransaction();
+                        foreach ($assetIds as $aid) {
+                            $old = getAssetById($aid);
+                            execute("UPDATE assets SET $fieldName = ? WHERE id = ?", [$value, $aid]);
+                            logAudit('BULK_UPDATE', 'assets', $aid, [$fieldName => $old[$fieldName] ?? null], [$fieldName => $value]);
+                            $updatedCount++;
+                        }
+                        commit();
+                    } catch (Exception $e) {
+                        if (inTransaction()) rollback();
+                        error_log('Bulk bewerken mislukt: ' . $e->getMessage());
+                        $errors[] = "Deze waarde kan niet worden opgeslagen bij '$label' (te lang of ongeldig). Er is niets gewijzigd.";
+                    }
+                    // Merk registreren
+                    if (!$errors && $fieldName === 'brand' && !empty($value)) {
+                        registerBrandUsage($value);
+                    }
                 }
             }
 
-            $success = "$updatedCount asset(s) bijgewerkt — veld: " . ($editableFields[$fieldName]['label'] ?? $fieldName);
+            if (!$errors) {
+                $success = "$updatedCount asset(s) bijgewerkt — veld: " . ($editableFields[$fieldName]['label'] ?? $fieldName);
+            }
         }
     }
 }

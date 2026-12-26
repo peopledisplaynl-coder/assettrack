@@ -1,6 +1,6 @@
 {
   "name": "assettrack",
-  "version": "4.3.0",
+  "version": "4.6.0",
   "private": true,
   "description": "AssetTrack - ICT-inventarisatie voor scholen en kleine organisaties (PHP/MySQL, shared hosting)",
   "license": "MIT",
@@ -24,6 +24,7 @@
     "docs": "bash tools/docs/build.sh"
   },
   "dependencies": {
+    "basic-ftp": "^6.2.8",
     "ssh2-sftp-client": "^11.0.0"
   },
   "devDependencies": {

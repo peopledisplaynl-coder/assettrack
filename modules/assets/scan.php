@@ -2,6 +2,7 @@
 require_once __DIR__ . '/../../includes/db.php';
 require_once __DIR__ . '/../../includes/auth.php';
 require_once __DIR__ . '/../../includes/functions.php';
+require_once __DIR__ . '/../../includes/service.php';
 
 // PRIVACY (gemeld door de gebruiker op 2026-09-08): deze pagina toonde
 // voorheen assetgegevens aan IEDEREEN die de QR-code/link opende, ook zonder
@@ -17,6 +18,21 @@ if (!isLoggedIn()) {
     // Alleen een relatief, same-site pad onthouden -- nooit een extern adres.
     if ($requestUri !== '' && $requestUri[0] === '/') {
         $_SESSION['redirect_after_login'] = $requestUri;
+    }
+    // Defect melden zonder inloggen (alleen als de superadmin dat aanzet): een keuzescherm
+    // zonder enig gegeven van het apparaat.
+    $scanId = (int)($_GET['id'] ?? 0);
+    if (!$scanId && is_string($_GET['asset'] ?? null)) {
+        $scanId = (int)(queryOne("SELECT id FROM assets WHERE asset_number = ?", [trim($_GET['asset'])])['id'] ?? 0);
+    }
+    if (!empty(serviceSettings()['public_reports'])) {
+        ?><!DOCTYPE html>
+<html lang="nl"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="robots" content="noindex"><title>AssetTrack</title>
+<link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/style.css"><style>body{background:#f0f4f8;font-family:system-ui,sans-serif;margin:0}.wrap{max-width:420px;margin:0 auto;padding:40px 16px;display:grid;gap:12px}.btn{justify-content:center;padding:16px;font-size:1rem}</style></head>
+<body><div class="wrap"><h1 style="font-size:1.3rem;text-align:center;">Wat wil je doen?</h1>
+<a class="btn btn-primary" href="<?= BASE_URL ?>/modules/issues/report.php?id=<?= $scanId ?>">🛠️ Defect melden</a>
+<a class="btn btn-secondary" href="<?= BASE_URL ?>/index.php">Inloggen</a></div></body></html><?php
+        exit;
     }
     header('Location: ' . BASE_URL . '/index.php');
     exit;
@@ -42,9 +58,12 @@ if ($id > 0) {
 
 if (!$asset) {
     $error = 'Asset niet gevonden.';
+} elseif (!hasPermission('view_assets') || !canViewAsset($asset)) {
+    $asset = null;
+    $error = 'Dit asset hoort bij een locatie waar u geen toegang toe heeft.';
 }
 
-$canEdit = isLoggedIn() && hasPermission('edit_assets');
+$canEdit = $asset && hasPermission('edit_assets') && canEditAsset($asset);
 $showPhotos = isLoggedIn() && $asset && !empty(getAssetImages($asset['id']));
 $assetTitle = $asset['asset_number'] ?? 'AssetTrack';
 ?><!DOCTYPE html>
@@ -154,6 +173,11 @@ $assetTitle = $asset['asset_number'] ?? 'AssetTrack';
                     <?php if ($canEdit): ?>
                         <a href="<?= BASE_URL ?>/modules/assets/edit.php?id=<?= $asset['id'] ?>" class="btn-mobile btn-primary">Bewerken</a>
                     <?php endif; ?>
+                    <?php $loan = getActiveLoan((int)$asset['id']); if (hasPermission('manage_loans') && canEditAsset($asset)): ?>
+                        <?php if ($loan): ?><a href="<?= BASE_URL ?>/modules/loans/return.php?id=<?= (int)$loan['id'] ?>" class="btn-mobile btn-primary">↩️ Innemen</a>
+                        <?php elseif (in_array($asset['status'], LOAN_FROM_STATUSES, true)): ?><a href="<?= BASE_URL ?>/modules/loans/loan.php?asset=<?= $asset['id'] ?>" class="btn-mobile btn-primary">🔁 Uitlenen</a><?php endif; ?>
+                    <?php endif; ?>
+                    <a href="<?= BASE_URL ?>/modules/issues/report.php?id=<?= $asset['id'] ?>" class="btn-mobile btn-secondary">🛠️ Defect melden</a>
                     <?php if ($showPhotos): ?>
                         <a href="<?= BASE_URL ?>/modules/assets/view.php?id=<?= $asset['id'] ?>" class="btn-mobile btn-secondary">Foto&apos;s bekijken</a>
                     <?php endif; ?>

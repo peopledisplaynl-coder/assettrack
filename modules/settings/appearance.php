@@ -33,8 +33,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && verifyCsrfToken($_POST['csrf_token'
         $logoPath = $company['app_logo'] ?? null;
         if (isset($_FILES['app_logo']) && $_FILES['app_logo']['error'] === UPLOAD_ERR_OK) {
             $img = $_FILES['app_logo'];
-            $ext = strtolower(pathinfo($img['name'], PATHINFO_EXTENSION));
-            if (in_array($ext, ['jpg','jpeg','png','gif','webp','svg'])) {
+            [$ext, $logoError] = checkedLogoExtension($img);
+            if ($logoError) {
+                $errors[] = $logoError;
+            } else {
                 $uploadDir = __DIR__ . '/../../assets/uploads/';
                 if (!is_dir($uploadDir)) @mkdir($uploadDir, 0755, true);
                 $filename = 'app_logo_' . time() . '.' . $ext;
@@ -95,7 +97,7 @@ include __DIR__ . '/../../templates/header.php';
 </div>
 <?php endif; ?>
 
-<div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;">
+<div class="layout-side" style="--side:minmax(0,1fr);">
 
     <!-- Thema instellingen -->
     <div>
@@ -130,7 +132,7 @@ include __DIR__ . '/../../templates/header.php';
                         </div>
                         <?php endif; ?>
                         <input type="file" name="app_logo" class="form-control"
-                               accept="image/jpeg,image/png,image/gif,image/webp,image/svg+xml">
+                               accept="image/jpeg,image/png,image/gif,image/webp">
                         <small style="color:#6b7280;">Max 2MB. PNG met transparante achtergrond werkt het mooist (max 200×60px).</small>
                     </div>
 
@@ -138,7 +140,7 @@ include __DIR__ . '/../../templates/header.php';
                         🎨 Kleuren
                     </h3>
 
-                    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin-bottom:16px;">
+                    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-bottom:16px;">
                         <div class="form-group" style="margin:0;">
                             <label>Primaire kleur</label>
                             <div style="display:flex;gap:6px;align-items:center;">

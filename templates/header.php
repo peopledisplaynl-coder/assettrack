@@ -333,9 +333,10 @@ function dismissIOSBanner() {
 // ── Service Worker ───────────────────────────────────────────────
 if ('serviceWorker' in navigator) {
     window.addEventListener('load', function() {
-        navigator.serviceWorker.register('<?= BASE_URL ?>/assets/sw.js')
-        .then(function(reg){ console.log('SW ok:', reg.scope); })
-        .catch(function(err){ console.log('SW fout:', err); });
+    navigator.serviceWorker.getRegistrations().then(function (regs) {
+        regs.forEach(function (r) { if (/\/assets\/$/.test(r.scope)) r.unregister(); }); // van vóór 4.4.0
+    });
+    navigator.serviceWorker.register('<?= BASE_URL ?>/sw.js').catch(function () {});
     });
 }
 

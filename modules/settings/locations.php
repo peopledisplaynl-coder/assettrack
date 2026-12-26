@@ -23,12 +23,11 @@ if (!is_dir($uploadDir)) @mkdir($uploadDir, 0755, true);
 
 // ── Logo upload helper ────────────────────────────────────────────
 function doLogoUpload(string $fileKey, string $table, int $id): ?string {
-    global $uploadDir;
+    global $uploadDir, $errors;
     if (!isset($_FILES[$fileKey]) || $_FILES[$fileKey]['error'] !== UPLOAD_ERR_OK) return null;
     $img = $_FILES[$fileKey];
-    $ext = strtolower(pathinfo($img['name'], PATHINFO_EXTENSION));
-    if (!in_array($ext, ['jpg','jpeg','png','gif','webp','svg'])) return null;
-    if ($img['size'] > 2 * 1024 * 1024) return null;
+    [$ext, $error] = checkedLogoExtension($img);
+    if ($error) { $errors[] = $error; return null; }
     $old = queryOne("SELECT logo_path FROM $table WHERE id=?", [$id]);
     if (!empty($old['logo_path'])) {
         $f = __DIR__ . '/../../' . ltrim($old['logo_path'], '/');
@@ -153,9 +152,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && verifyCsrfToken($_POST['csrf_token'
         $locId = (int)($_POST['location_id'] ?? 0);
         if (!$name || !$locId) { $errors[] = 'Naam en locatie zijn verplicht.'; }
         else {
-            execute("INSERT INTO rooms (location_id,name,location_desc,active) VALUES (?,?,?,1)",
-                [$locId, $name, $_POST['location_desc']??null]);
-            $success = "Ruimte '$name' aangemaakt."; $editId = 0;
+            if (queryOne("SELECT id FROM rooms WHERE location_id=? AND name=? AND active=1", [$locId, $name])) {
+                $errors[] = "Er is op deze locatie al een ruimte '$name'.";
+            } else {
+                execute("INSERT INTO rooms (location_id,name,location_desc,active) VALUES (?,?,?,1)",
+                    [$locId, $name, $_POST['location_desc']??null]);
+                $success = "Ruimte '$name' aangemaakt."; $editId = 0;
+            }
         }
     }
     if ($pa === 'room_update') {
@@ -164,9 +167,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && verifyCsrfToken($_POST['csrf_token'
         $locId = (int)($_POST['location_id'] ?? 0);
         if (!$rid || !$name || !$locId) { $errors[] = 'Naam en locatie zijn verplicht.'; }
         else {
-            execute("UPDATE rooms SET name=?,location_id=?,location_desc=? WHERE id=?",
-                [$name, $locId, $_POST['location_desc']??null, $rid]);
-            $success = "Ruimte bijgewerkt."; $editId = 0;
+            // Assets verwijzen naar een ruimte met locatie + naam: bij hernoemen moeten ze meeverhuizen.
+            $old   = queryOne("SELECT name, location_id FROM rooms WHERE id=?", [$rid]);
+            $count = $old ? (int)queryOne("SELECT COUNT(*) AS n FROM assets WHERE location_id=? AND room=?", [$old['location_id'], $old['name']])['n'] : 0;
+            $double = queryOne("SELECT id FROM rooms WHERE location_id=? AND name=? AND active=1 AND id<>?", [$locId, $name, $rid]);
+            if (!$old) {
+                $errors[] = 'Ruimte niet gevonden.';
+            } elseif ($double) {
+                $errors[] = "Er is op deze locatie al een ruimte '$name'.";
+            } elseif ($count > 0 && $locId !== (int)$old['location_id']) {
+                $errors[] = "Ruimte '{$old['name']}' kan niet naar een andere locatie: er " . ($count === 1 ? 'staat nog 1 asset' : "staan nog $count assets") . ' in.';
+            } else {
+                getDB()->beginTransaction();
+                execute("UPDATE rooms SET name=?,location_id=?,location_desc=? WHERE id=?",
+                    [$name, $locId, $_POST['location_desc']??null, $rid]);
+                if ($old['name'] !== $name) {
+                    execute("UPDATE assets SET room=? WHERE location_id=? AND room=?", [$name, $old['location_id'], $old['name']]);
+                    logAudit('RENAME', 'rooms', $rid, ['name' => $old['name']], ['name' => $name, 'assets' => $count]);
+                }
+                getDB()->commit();
+                $success = 'Ruimte bijgewerkt.' . ($old['name'] !== $name && $count ? " $count asset(s) aangepast." : ''); $editId = 0;
+            }
         }
     }
     if ($pa === 'room_delete') {
@@ -243,7 +264,7 @@ function formField(string $label, string $name, string $val='', string $type='te
 
 <?php // ═══ ORGANISATIES ═══════════════════════════════════════════
 if ($action === 'organisations'): ?>
-<div style="display:grid;grid-template-columns:1fr 380px;gap:20px;">
+<div class="layout-side" style="--side:380px;">
     <div class="card" style="margin:0;"><div class="card-body">
         <h3 style="margin:0 0 16px;">Organisaties (<?= count($organisations) ?>)</h3>
         <table class="data-table"><thead><tr><th></th><th>Naam</th><th>Stad</th><th>Acties</th></tr></thead><tbody>
@@ -293,7 +314,7 @@ if ($action === 'organisations'): ?>
                         <input type="checkbox" name="remove_logo" value="1"><span style="color:#ef4444;">Logo verwijderen</span>
                     </label>
                 </div><?php endif; ?>
-                <input type="file" name="logo" class="form-control" accept="image/jpeg,image/png,image/gif,image/webp,image/svg+xml">
+                <input type="file" name="logo" class="form-control" accept="image/jpeg,image/png,image/gif,image/webp">
                 <small style="color:#6b7280;">PNG/SVG aanbevolen, max 2MB.</small>
             </div>
             <div style="display:flex;gap:8px;">
@@ -306,7 +327,7 @@ if ($action === 'organisations'): ?>
 
 <?php // ═══ LOCATIES ════════════════════════════════════════════════
 elseif ($action === 'locations'): ?>
-<div style="display:grid;grid-template-columns:1fr 380px;gap:20px;">
+<div class="layout-side" style="--side:380px;">
     <div class="card" style="margin:0;"><div class="card-body">
         <h3 style="margin:0 0 16px;">Locaties (<?= count($locations) ?>)</h3>
         <table class="data-table"><thead><tr><th></th><th>Naam</th><th>Organisatie</th><th>Stad</th><th>Acties</th></tr></thead><tbody>
@@ -375,7 +396,7 @@ elseif ($action === 'locations'): ?>
                         <input type="checkbox" name="remove_logo" value="1"><span style="color:#ef4444;">Logo verwijderen</span>
                     </label>
                 </div><?php endif; ?>
-                <input type="file" name="logo" class="form-control" accept="image/jpeg,image/png,image/gif,image/webp,image/svg+xml">
+                <input type="file" name="logo" class="form-control" accept="image/jpeg,image/png,image/gif,image/webp">
                 <small style="color:#6b7280;">PNG/SVG aanbevolen, max 2MB.</small>
             </div>
             <div style="display:flex;gap:8px;">
@@ -388,7 +409,7 @@ elseif ($action === 'locations'): ?>
 
 <?php // ═══ RUIMTES ════════════════════════════════════════════════
 elseif ($action === 'rooms'): ?>
-<div style="display:grid;grid-template-columns:1fr 340px;gap:20px;">
+<div class="layout-side" style="--side:340px;">
     <div class="card" style="margin:0;"><div class="card-body">
         <div style="display:flex;align-items:center;gap:10px;margin-bottom:16px;flex-wrap:wrap;">
             <h3 style="margin:0;flex:1;">Ruimtes (<?= count($rooms) ?>)</h3>

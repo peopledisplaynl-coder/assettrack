@@ -140,6 +140,9 @@ if ($backupType && $_SERVER['REQUEST_METHOD'] === 'POST' && verifyCsrfToken($_PO
                 [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]
             );
             $sqlDump = generateSqlDump($pdo, $dbName);
+            if (strpos($sqlDump, 'CREATE TABLE `assets`') === false) {
+                throw new RuntimeException('de tabel met assets ontbreekt in de export.');
+            }
 
             if ($backupType === 'database') {
                 // Stuur direct als .sql.gz download
@@ -150,13 +153,15 @@ if ($backupType && $_SERVER['REQUEST_METHOD'] === 'POST' && verifyCsrfToken($_PO
                 echo $sqlDump;
                 exit;
             }
-        } catch (Exception $e) {
-            $errors[] = 'Database dump mislukt: ' . $e->getMessage();
+        } catch (Throwable $e) {
+            $errors[] = 'De database-export is mislukt, er is geen backup gemaakt: ' . $e->getMessage();
         }
     }
 
     // ── BESTANDEN backup ──────────────────────────────────────────
-    if ($backupType === 'files' || $backupType === 'full') {
+    // Mislukte de database-export, dan bewust GEEN zip aanbieden: een "volledige" backup
+    // zonder database zou pas bij het terugzetten opvallen.
+    if (empty($errors) && ($backupType === 'files' || $backupType === 'full')) {
         if (!class_exists('ZipArchive')) {
             $errors[] = 'ZipArchive niet beschikbaar op deze server.';
         } else {
@@ -171,7 +176,7 @@ if ($backupType && $_SERVER['REQUEST_METHOD'] === 'POST' && verifyCsrfToken($_PO
 
                 if ($backupType === 'full') {
                     // Voeg SQL dump toe in de ZIP
-                    $zip->addFromString("database/assettrack_db_{$timestamp}.sql", $sqlDump ?? '');
+                    $zip->addFromString("database/assettrack_db_{$timestamp}.sql", $sqlDump);
 
                     // Herstel instructies
                     $instructions = "# AssetTrack Volledige Backup\n\n"
@@ -210,6 +215,7 @@ if ($backupType && $_SERVER['REQUEST_METHOD'] === 'POST' && verifyCsrfToken($_PO
                     'assets'    => $rootPath . '/assets',
                     'includes'  => $rootPath . '/includes',
                     'install'   => $rootPath . '/install',
+                    'migrations' => $rootPath . '/migrations',
                     'modules'   => $rootPath . '/modules',
                     'templates' => $rootPath . '/templates',
                 ];
@@ -222,20 +228,21 @@ if ($backupType && $_SERVER['REQUEST_METHOD'] === 'POST' && verifyCsrfToken($_PO
                 $rootFiles = glob($rootPath . '/*.php');
                 $rootFiles = array_merge($rootFiles, glob($rootPath . '/*.json'));
                 $rootFiles = array_merge($rootFiles, glob($rootPath . '/*.txt'));
+                $rootFiles = array_merge($rootFiles, glob($rootPath . '/*.ico'), glob($rootPath . '/*.js'));
                 foreach ($rootFiles as $file) {
                     if (is_file($file)) {
                         $zip->addFile($file, 'files/' . basename($file));
                     }
                 }
 
-                $zip->close();
+                $zipClosed = $zip->close();
 
                 // Download
                 $filename = $backupType === 'full'
                     ? "assettrack_volledig_{$timestamp}.zip"
                     : "assettrack_bestanden_{$timestamp}.zip";
 
-                if (file_exists($tmpFile)) {
+                if ($zipClosed && file_exists($tmpFile)) {
                     header('Content-Type: application/zip');
                     header('Content-Disposition: attachment; filename="' . $filename . '"');
                     header('Content-Length: ' . filesize($tmpFile));
@@ -243,7 +250,7 @@ if ($backupType && $_SERVER['REQUEST_METHOD'] === 'POST' && verifyCsrfToken($_PO
                     @unlink($tmpFile);
                     exit;
                 } else {
-                    $errors[] = 'ZIP bestand kon niet worden aangemaakt.';
+                    $errors[] = 'Het ZIP-bestand kon niet worden aangemaakt (te weinig schijfruimte of rechten?). Er is geen backup gemaakt.';
                 }
             }
         }

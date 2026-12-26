@@ -2,7 +2,7 @@
 // Strato webspace: wizard -> login -> installer is disabled afterwards.
 import { test, expect } from '@playwright/test';
 import { execFileSync, spawn } from 'node:child_process';
-import { rmSync, mkdirSync, existsSync, readdirSync } from 'node:fs';
+import { rmSync, mkdirSync, existsSync, readFileSync } from 'node:fs';
 
 const SITE = 'tests/.tmp/install-site';
 const PORT = 8090;
@@ -10,7 +10,7 @@ let server;
 
 test.beforeAll(async () => {
   execFileSync('node', ['tools/package.mjs']);
-  const zip = readdirSync('dist').filter((f) => f.endsWith('.zip')).sort().pop();
+  const zip = `assettrack-${JSON.parse(readFileSync('package.json', 'utf8')).version}.zip`;
   rmSync(SITE, { recursive: true, force: true });
   mkdirSync(SITE, { recursive: true });
   execFileSync('unzip', ['-q', `dist/${zip}`, '-d', SITE]);
@@ -64,5 +64,26 @@ test('fresh install via the wizard, then the installer locks itself', async ({ p
   await expect(page).toHaveURL(/dashboard\.php|select_location\.php/);
   const migrations = execFileSync('mariadb', ['--protocol=tcp', '-h127.0.0.1', '-P13306', '-uroot', '-N', 'assettrack_test',
     '-e', 'SELECT COUNT(*) FROM schema_migrations']).toString().trim();
-  expect(Number(migrations)).toBeGreaterThanOrEqual(3);
+  expect(Number(migrations)).toBeGreaterThanOrEqual(4);
+
+  // Demo school for a test server: importing works once, right after the install.
+  execFileSync('php', ['tools/demo/make-sql.php'], { env: { ...process.env, ASSETTRACK_CONFIG: 'tests/.tmp/config.php' } });
+  const db = (args, input) => execFileSync('mariadb', ['--protocol=tcp', '-h127.0.0.1', '-P13306', '-uassettrack', '-passettrack',
+    '--default-character-set=utf8mb4', '-N', 'assettrack_test', ...args], { input, stdio: ['pipe', 'pipe', 'pipe'] }).toString().trim();
+  const demo = readFileSync('dist/assettrack-demoschool.sql');
+  db([], demo);
+  expect(Number(db(['-e', 'SELECT COUNT(*) FROM assets']))).toBeGreaterThan(200);
+  // Demo colleagues use the password chosen in the installer, not the public one.
+  for (const [password, ok] of [['demo1234', false], ['Welkom-12345', true]]) {
+    await page.goto(`${base}/logout.php`);
+    await page.fill('input[name="username"]', 't.kuipers');
+    await page.fill('input[name="password"]', password);
+    await page.click('button[type="submit"]');
+    if (ok) await expect(page).toHaveURL(/dashboard\.php/);
+    else await expect(page.locator('.alert-error')).toBeVisible();
+  }
+  // A second import (or an import into a database in use) changes nothing.
+  db(['-e', "UPDATE assets SET notes='bewaren' WHERE id=1"]);
+  expect(() => db([], demo)).toThrow();
+  expect(db(['-e', 'SELECT notes FROM assets WHERE id=1'])).toBe('bewaren');
 });

@@ -13,6 +13,9 @@ if (!$asset) {
     header('Location: ' . BASE_URL . '/modules/assets/?error=Asset+niet+gevonden');
     exit;
 }
+if (!canEditAsset($asset)) {
+    denyAccess('U heeft geen bewerkrechten voor de locatie van dit asset.');
+}
 
 $errors = [];
 

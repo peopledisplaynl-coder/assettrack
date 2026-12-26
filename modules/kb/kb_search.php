@@ -7,6 +7,7 @@ require_once __DIR__ . '/../../includes/db.php';
 require_once __DIR__ . '/../../includes/auth.php';
 require_once __DIR__ . '/../../includes/functions.php';
 requireLogin();
+requirePermission('view_kb');
 
 header('Content-Type: application/json');
 
@@ -23,7 +24,7 @@ $where  = ['1=1'];
 $params = [];
 
 // Locatie filter
-if ($locationId && getRole() !== 'superadmin') {
+if (getRole() !== 'superadmin') { // zonder gekozen locatie (0): geen resultaten
     $where[]  = "a.location_id = ?";
     $params[] = $locationId;
 }

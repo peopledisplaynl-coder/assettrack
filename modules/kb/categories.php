@@ -11,10 +11,13 @@ $edit    = (int)($_GET['edit'] ?? 0);
 $editCat = $edit ? queryOne("SELECT * FROM kb_categories WHERE id = ?", [$edit]) : null;
 
 // Verwijder categorie
-if (isset($_GET['delete'])) {
-    $did = (int)$_GET['delete'];
+$isDelete = $_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['form'] ?? '') === 'delete';
+if ($isDelete) {
+    $did = (int)($_POST['cat_id'] ?? 0);
     $count = queryOne("SELECT COUNT(*) as n FROM kb_articles WHERE category_id = ?", [$did]);
-    if ($count['n'] > 0) {
+    if (!verifyCsrfToken($_POST['csrf_token'] ?? '')) {
+        $errors[] = 'Ongeldige CSRF token.';
+    } elseif ($count['n'] > 0) {
         $errors[] = 'Kan categorie niet verwijderen — er zijn nog ' . $count['n'] . ' artikelen aan gekoppeld.';
     } else {
         execute("DELETE FROM kb_categories WHERE id = ?", [$did]);
@@ -26,7 +29,7 @@ if (isset($_GET['delete'])) {
 if (isset($_GET['success'])) $success = htmlspecialchars($_GET['success']);
 
 // Opslaan
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$isDelete) {
     if (!verifyCsrfToken($_POST['csrf_token'] ?? '')) {
         $errors[] = 'Ongeldige CSRF token.';
     } else {
@@ -78,7 +81,7 @@ include __DIR__ . '/../../templates/header.php';
 </div>
 <?php endif; ?>
 
-<div style="display:grid;grid-template-columns:1fr 340px;gap:20px;">
+<div class="layout-side" style="--side:340px;">
 
     <!-- Categorie lijst -->
     <div class="card">
@@ -106,9 +109,12 @@ include __DIR__ . '/../../templates/header.php';
                         <td style="display:flex;gap:6px;">
                             <a href="?edit=<?= $cat['id'] ?>" class="btn btn-sm btn-secondary">✏️</a>
                             <?php if ($cat['article_count'] == 0): ?>
-                            <a href="?delete=<?= $cat['id'] ?>"
-                               onclick="return confirm('Categorie verwijderen?')"
-                               class="btn btn-sm btn-danger">✕</a>
+                            <form method="POST" style="margin:0;" onsubmit="return confirm('Categorie verwijderen?')">
+                                <input type="hidden" name="csrf_token" value="<?= generateCsrfToken() ?>">
+                                <input type="hidden" name="form" value="delete">
+                                <input type="hidden" name="cat_id" value="<?= $cat['id'] ?>">
+                                <button type="submit" class="btn btn-sm btn-danger">✕</button>
+                            </form>
                             <?php endif; ?>
                         </td>
                     </tr>

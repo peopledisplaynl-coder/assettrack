@@ -4,6 +4,7 @@ require_once __DIR__ . '/../../includes/auth.php';
 require_once __DIR__ . '/../../includes/functions.php';
 requireLogin();
 requirePermission('print_labels');
+requireLocation();
 
 // Filters
 $search       = trim($_GET['search']        ?? '');
@@ -184,7 +185,7 @@ include __DIR__ . '/../../templates/header.php';
 <form method="POST" action="<?= BASE_URL ?>/modules/labels/print.php" id="labelForm">
     <input type="hidden" name="csrf_token" value="<?= generateCsrfToken() ?>">
 
-    <div style="display:grid;grid-template-columns:1fr 340px;gap:20px;align-items:start;">
+    <div class="layout-side" style="--side:340px;">
 
         <!-- Asset selectie -->
         <div class="card">

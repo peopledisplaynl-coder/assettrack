@@ -31,13 +31,13 @@ if ($step === 1) {
                 // Controleer of gebruiker toegang heeft tot deze locatie
                 $hasAccess = false;
                 foreach ($userLocations as $loc) {
-                    if ($loc['id'] === $selectedLocationId) {
+                    if ($loc['id'] === $selectedLocationId && canEditLocation($selectedLocationId)) {
                         $hasAccess = true;
                         break;
                     }
                 }
                 if (!$hasAccess) {
-                    $errors[] = 'Je hebt geen toegang tot deze locatie.';
+                    $errors[] = 'Je hebt geen bewerkrechten voor deze locatie.';
                 }
             }
 
@@ -144,13 +144,20 @@ elseif ($step === 2) {
             $errors[] = 'Ongeldige CSRF token.';
         } else {
             $mapping = [];
-            foreach ($_POST['mapping'] ?? [] as $csvCol => $assetField) {
-                if ($assetField !== 'skip') {
-                    $mapping[$csvCol] = $assetField;
+            $headers = $_SESSION['import_state']['headers'];
+            $posted  = array_map('strval', (array)($_POST['mapping'] ?? [])); // kolomnummer => veld
+            foreach ($posted as $i => $assetField) {
+                if ($assetField === 'skip' || !isset($headers[$i])) continue;
+                if (in_array($assetField, $mapping, true)) {
+                    $errors[] = "Kolom '{$headers[$i]}' is aan een veld gekoppeld dat al bij een andere kolom is gekozen.";
+                    continue;
                 }
+                $mapping[$headers[$i]] = $assetField;
             }
 
-            if (empty($mapping)) {
+            if ($errors) {
+                // opnieuw tonen met de gekozen koppeling
+            } elseif (empty($mapping)) {
                 $errors[] = 'Selecteer minstens één kolom om te importeren.';
             } else {
                 $_SESSION['import_state']['mapping'] = $mapping;
@@ -172,31 +179,40 @@ elseif ($step === 3) {
     $mapping = $_SESSION['import_state']['mapping'];
     $importLocationId = $_SESSION['import_state']['location_id'];
 
-    // Valideer rijen (alleen valideren, NIET importeren)
+    $customByKey = [];
+    foreach (getActiveCustomFields() as $cf) $customByKey['custom_' . $cf['field_name']] = $cf;
+
+    // Valideer rijen (alleen valideren, er wordt nog niets opgeslagen)
+    $customValues = [];
     $validationResults = [];
     foreach ($csvData as $idx => $row) {
         $mappedData = [];
         foreach ($mapping as $csvCol => $assetField) {
             if (strpos($assetField, 'custom_') === 0) continue;
-            $mappedData[$assetField] = $row[$csvCol] ?? '';
+            if (isset(IMPORT_FIELDS[$assetField])) $mappedData[$assetField] = $row[$csvCol] ?? '';
         }
         $validationResults[$idx] = validateAssetRow($mappedData, $importLocationId);
+        foreach ($mapping as $csvCol => $assetField) {
+            if (!isset($customByKey[$assetField])) continue;
+            [$value, $warning] = parseImportCustomValue($customByKey[$assetField], (string)($row[$csvCol] ?? ''));
+            if ($value !== null)   $customValues[$idx][(int)$customByKey[$assetField]['id']] = $value;
+            if ($warning !== null) $validationResults[$idx]['warnings'][] = $warning;
+        }
     }
 
-    // Detecteer dubbele serienummers binnen dezelfde CSV-batch (validateAssetRow ziet
-    // alleen wat al in de database staat, niet de andere rijen in dit bestand)
-    $seenSerials = [];
-    foreach ($csvData as $idx => $row) {
-        if (!$validationResults[$idx]['valid']) continue;
-        $serial = trim((string)($validationResults[$idx]['data']['serial_number'] ?? ''));
-        if ($serial === '') continue;
-        $key = mb_strtolower($serial);
-        if (isset($seenSerials[$key])) {
-            $firstRowNumber = $seenSerials[$key] + 1;
-            $validationResults[$idx]['valid'] = false;
-            $validationResults[$idx]['errors'][] = "Serienummer '$serial' komt ook voor bij rij $firstRowNumber in dit bestand.";
-        } else {
-            $seenSerials[$key] = $idx;
+    // Dubbele serie- en assetnummers binnen dit bestand (validateAssetRow ziet alleen de database)
+    foreach (['serial_number' => 'Serienummer', 'asset_number' => 'Assetnummer'] as $field => $label) {
+        $seen = [];
+        foreach ($validationResults as $idx => $result) {
+            $value = trim((string)($result['data'][$field] ?? ''));
+            if (!$result['valid'] || $value === '') continue;
+            $key = mb_strtolower($value);
+            if (isset($seen[$key])) {
+                $validationResults[$idx]['valid'] = false;
+                $validationResults[$idx]['errors'][] = "$label '$value' komt ook voor bij rij " . ($seen[$key] + 1) . ' in dit bestand.';
+            } else {
+                $seen[$key] = $idx;
+            }
         }
     }
 
@@ -212,26 +228,13 @@ elseif ($step === 3) {
                     continue;
                 }
                 // Gebruik de reeds geparsede data uit de validatiestap
-                // (datums zijn al omgezet naar Y-m-d, ruimtes aangemaakt, etc.)
+                // (datums zijn al omgezet naar Y-m-d, status herkend, enz.)
                 $mappedData = $validationResults[$idx]['data'];
                 $result = importAssetFromRow($mappedData, $importLocationId);
                 if ($result['success']) {
                     $importedCount++;
-                    // Process custom fields
-                    if ($result['id']) {
-                        foreach ($mapping as $csvCol => $assetField) {
-                            if (strpos($assetField, 'custom_') === 0) {
-                                $fieldName = substr($assetField, 7);
-                                $customField = queryOne("SELECT id FROM custom_fields WHERE field_name = ?", [$fieldName]);
-                                if ($customField && !empty($mappedData[$assetField])) {
-                                    execute(
-                                        "INSERT INTO custom_field_values (asset_id, field_id, value) VALUES (?, ?, ?)
-                                         ON DUPLICATE KEY UPDATE value = ?",
-                                        [$result['id'], $customField['id'], $mappedData[$assetField], $mappedData[$assetField]]
-                                    );
-                                }
-                            }
-                        }
+                    foreach ($customValues[$idx] ?? [] as $fieldId => $value) {
+                        execute("INSERT INTO custom_field_values (asset_id, field_id, value) VALUES (?, ?, ?)", [$result['id'], $fieldId, $value]);
                     }
                 } else {
                     $reason = $result['errors'][0] ?? 'Onbekende fout';
@@ -352,7 +355,7 @@ include __DIR__ . '/../../templates/header.php';
 <div class="card" style="margin-bottom:20px;">
     <div class="card-body">
         <h2>Stap 2: Kolomkoppeling</h2>
-        <p>Selecteer voor elke CSV kolom het corresponderende asset veld.</p>
+        <p>Kolommen met een bekende naam zijn al gekoppeld. Controleer de keuzes en vul aan waar nodig.</p>
 
         <div style="background:#f3f4f6;padding:15px;border-radius:8px;margin-bottom:20px;overflow-x:auto;">
             <strong style="display:block;margin-bottom:10px;">CSV preview (eerste 3 rijen):</strong>
@@ -379,53 +382,26 @@ include __DIR__ . '/../../templates/header.php';
         <form method="post">
             <input type="hidden" name="csrf_token" value="<?= generateCsrfToken() ?>">
 
-            <?php $customFields = query("SELECT field_name, field_label FROM custom_fields WHERE active = 1 ORDER BY sort_order"); ?>
+            <?php
+            $customFields = query("SELECT field_name, field_label FROM custom_fields WHERE active = 1 ORDER BY sort_order");
+            $chosen = $posted ?? suggestImportMapping($_SESSION['import_state']['headers'], $customFields);
+            $option = fn($value, $label, $i) => '<option value="' . htmlspecialchars($value) . '"'
+                . (($chosen[$i] ?? 'skip') === $value ? ' selected' : '') . '>' . htmlspecialchars($label) . '</option>';
+            ?>
 
-            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(400px,1fr));gap:20px;">
-                <?php foreach ($_SESSION['import_state']['headers'] as $csvCol): ?>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:20px;">
+                <?php foreach ($_SESSION['import_state']['headers'] as $i => $csvCol): ?>
                 <div class="form-group">
                     <label><?= htmlspecialchars($csvCol) ?></label>
-                    <select name="mapping[<?= htmlspecialchars($csvCol) ?>]" class="form-control">
+                    <select name="mapping[<?= (int)$i ?>]" aria-label="<?= htmlspecialchars($csvCol) ?>" class="form-control">
                         <option value="skip">- Niet importeren -</option>
                         <optgroup label="Standaard velden">
-                            <option value="asset_number">Assetnummer</option>
-                            <option value="brand">Merk</option>
-                            <option value="model">Model</option>
-                            <option value="type">Soort</option>
-                            <option value="room">Ruimte</option>
-                            <option value="serial_number">Serienummer</option>
-                            <option value="status">Status</option>
-                            <option value="assigned_to">In gebruik bij</option>
-                            <option value="purchase_date">Aankoopdatum</option>
-                            <option value="warranty_end_date">Garantie tot</option>
-                            <option value="depreciation_years">Afschrijving jaren</option>
-                            <option value="mac_address">MAC adres</option>
-                            <option value="lan_ip_address">LAN IP adres</option>
-                            <option value="management_ip">Management IP</option>
-                            <option value="operating_system">Besturingssysteem</option>
-                            <option value="ram">RAM</option>
-                            <option value="cpu">CPU</option>
-                            <option value="notes">Opmerking</option>
-                            <option value="business_critical">Bedrijfskritisch</option>
-                            <option value="phone_number">Telefoonnummer</option>
-                            <option value="manufacturer_url">Fabrikant URL</option>
-                            <option value="replacement_due_date">Vervangen o.b.v. afschrijvingstermijn</option>
-                            <option value="advised_replacement_date">Advies datum vervangen</option>
-                            <option value="installed_date">Geïnstalleerd op</option>
-                            <option value="in_repair_since">In reparatie sinds</option>
-                            <option value="out_of_service_since">Buiten gebruik sinds</option>
-                            <option value="most_recent_user">Meest recente gebruiker</option>
-                            <option value="access_point_number">Access Point nummer</option>
-                            <option value="touchscreen_monitor_type">Monitor type</option>
-                            <option value="monitor_count">Aantal monitoren</option>
-                            <option value="monitor_serial">Serienummer monitor</option>
+                            <?php foreach (IMPORT_FIELDS as $field => $label) echo $option($field, $label, $i); ?>
                         </optgroup>
                         <?php if (!empty($customFields)): ?>
                         <optgroup label="Custom velden">
                             <?php foreach ($customFields as $cf): ?>
-                            <option value="custom_<?= htmlspecialchars($cf['field_name']) ?>">
-                                <?= htmlspecialchars($cf['field_label']) ?>
-                            </option>
+                            <?= $option('custom_' . $cf['field_name'], $cf['field_label'], $i) ?>
                             <?php endforeach; ?>
                         </optgroup>
                         <?php endif; ?>

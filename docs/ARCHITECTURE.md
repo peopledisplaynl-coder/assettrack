@@ -59,7 +59,7 @@ the same schema through `migrations/`. A PHP test compares both.
 | `install/` | Installation wizard (fresh installs only) |
 
 ## Deploy and release
-- `npm run deploy -- <target>` uploads changed app files over SFTP (sequentially),
+- `npm run deploy -- <target>` uploads changed app files over FTP with TLS, or SFTP (sequentially),
   remembers hashes in `.deploy-state-<target>.json`, refuses targets without an existing
   `includes/config.php`, never touches `includes/config.php`, `assets/uploads/` or
   `install/`, and never deletes remote files (`--stale` lists leftovers).

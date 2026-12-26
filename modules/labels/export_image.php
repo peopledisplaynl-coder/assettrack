@@ -25,7 +25,7 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !verifyCsrfToken($_POST['csrf_token
 // Bewust minimalistisch gehouden (alleen assetnummer + code, geen extra
 // velden) -- 30x14mm is fysiek te klein voor meer, net als bij de Dymo 11355
 // hiernaast in de labelformaten-lijst.
-$ids = array_map('intval', $_POST['asset_ids'] ?? []);
+$ids = filterAssetIds((array)($_POST['asset_ids'] ?? [])); // alleen assets op eigen locaties
 if (empty($ids)) {
     header('Location: ' . BASE_URL . '/modules/labels/?error=Geen+assets+geselecteerd');
     exit;
