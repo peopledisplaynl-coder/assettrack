@@ -21,7 +21,8 @@
     "demo:stop": "bash tools/dev/stack.sh stop",
     "demo:csv": "php tools/demo/make-csv.php",
     "screenshots": "node tools/screenshots/take.mjs",
-    "docs": "bash tools/docs/build.sh"
+    "docs": "bash tools/docs/build.sh",
+    "promo": "node tools/docs/build-promo.mjs"
   },
   "dependencies": {
     "basic-ftp": "^6.2.8",

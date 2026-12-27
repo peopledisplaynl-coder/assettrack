@@ -50,6 +50,7 @@ npm run deploy -- productie --compare --stale  # compare every file with the ser
 php tools/demo/make-csv.php      # regenerate the fictional import CSV
 ASSETTRACK_CONFIG=tests/.tmp/config.php php tools/demo/make-sql.php  # demo school as SQL for a public test site
 AT_DEMO_MODE=false tools/dev/stack.sh start && npm run screenshots   # user-guide screenshots
+npm run promo                    # docs/promo/*.html -> presentation and trifold (linked from peopledisplay.nl)
 npm run docs                     # docs/handleiding/handleiding.md -> PDF (Chromium) + Word (pandoc)
 ```
 In the Claude workspace: `apt-get install mariadb-server` if missing; Chromium for

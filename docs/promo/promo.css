@@ -1,0 +1,11 @@
+/* Shared look of the presentation and the folder. Built by tools/docs/build-promo.mjs. */
+@font-face { font-family: 'DM Sans'; font-weight: 400; src: url(../../node_modules/@fontsource/dm-sans/files/dm-sans-latin-400-normal.woff2); }
+@font-face { font-family: 'DM Sans'; font-weight: 500; src: url(../../node_modules/@fontsource/dm-sans/files/dm-sans-latin-500-normal.woff2); }
+@font-face { font-family: 'DM Sans'; font-weight: 700; src: url(../../node_modules/@fontsource/dm-sans/files/dm-sans-latin-700-normal.woff2); }
+:root { --navy: #1a2332; --blue: #2563eb; --ink: #1f2937; --soft: #566275; --line: #dbe2ec; --pale: #eef3fb; --amber: #f5b942; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body { font-family: 'DM Sans', Arial, sans-serif; color: var(--ink); }
+.shot { display: block; object-fit: cover; object-position: top; border: 1px solid var(--line); border-radius: 10px; background: white; }
+.qr img, .qr canvas { width: 100% !important; height: auto !important; display: block; }
+.qr canvas { display: none !important; }

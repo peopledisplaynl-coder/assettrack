@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="nl"><head><meta charset="utf-8"><title>AssetTrack: presentatie</title>
+<link rel="stylesheet" href="promo.css">
+<style>
+@page { size: 1280px 720px; margin: 0; }
+section { width: 1280px; height: 720px; position: relative; overflow: hidden; background: white; padding: 64px 72px 56px; break-after: page; }
+section:last-of-type { break-after: auto; }
+h1 { font-size: 78px; line-height: 1.02; letter-spacing: -.03em; }
+h2 { font-size: 42px; line-height: 1.12; letter-spacing: -.02em; color: var(--navy); }
+p, li, td, th { font-size: 23px; line-height: 1.42; }
+.lead { font-size: 27px; color: var(--soft); margin-top: 16px; }
+.dark { background: var(--navy); color: white; } .dark h2 { color: white; } .dark .lead { color: #b9c4d6; }
+.nr { position: absolute; right: 40px; bottom: 26px; font-size: 15px; color: #8a95a7; }
+.split { display: grid; grid-template-columns: 410px 1fr; gap: 52px; height: 100%; align-items: center; }
+.split .shot { max-width: 100%; max-height: 540px; justify-self: center; box-shadow: 0 18px 40px rgba(26,35,50,.14); }
+ul { list-style: none; margin-top: 26px; } ul li { padding-left: 30px; position: relative; margin-bottom: 14px; }
+ul li::before { content: ''; position: absolute; left: 0; top: 11px; width: 12px; height: 12px; border-radius: 3px; background: var(--blue); }
+.dark ul li::before { background: var(--amber); }
+.phone { width: 272px; height: 560px; object-fit: cover; object-position: top; border-radius: 30px; border: 8px solid #0f1724; background: white; }
+ol { list-style: none; counter-reset: s; margin-top: 28px; } ol li { counter-increment: s; padding-left: 58px; position: relative; margin-bottom: 22px; min-height: 40px; }
+ol li::before { content: counter(s); position: absolute; left: 0; top: -2px; width: 38px; height: 38px; border-radius: 50%; background: var(--blue); color: white; font-weight: 700; font-size: 20px; display: grid; place-items: center; }
+table { border-collapse: collapse; width: 100%; margin-top: 30px; } td, th { text-align: left; padding: 13px 14px; border-bottom: 1px solid var(--line); font-size: 22px; vertical-align: top; } th { color: var(--soft); font-weight: 500; font-size: 19px; }
+td:first-child { font-weight: 700; color: var(--navy); }
+b { color: inherit; }
+</style></head><body>
+
+<section class="dark" style="padding:0"><div style="position:absolute;left:72px;top:150px;width:520px">
+  <h1>Asset&shy;Track</h1><p style="font-size:33px;line-height:1.3;margin-top:26px">Weten welke ICT-apparaten je hebt, waar ze staan en wat er vervangen moet worden</p>
+  <p style="color:var(--amber);margin-top:34px">Gratis en open source</p></div>
+  <img class="shot" src="img/03-dashboard.jpg" style="position:absolute;left:660px;top:72px;width:900px;height:587px;border-radius:14px;border:0"></section>
+
+<section><h2>Vier vragen waar elke school mee zit</h2>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:52px 72px;margin-top:62px">
+  <div><p style="font-size:31px;font-weight:700;color:var(--navy)">Waar is dat apparaat?</p><p style="margin-top:8px;color:var(--soft)">De kar van groep 7 mist drie Chromebooks. Wie heeft ze?</p></div>
+  <div><p style="font-size:31px;font-weight:700;color:var(--navy)">Zit er nog garantie op?</p><p style="margin-top:8px;color:var(--soft)">De bon zit in een map, of in de mailbox van een oud-collega.</p></div>
+  <div><p style="font-size:31px;font-weight:700;color:var(--navy)">Wat moet volgend jaar vervangen worden?</p><p style="margin-top:8px;color:var(--soft)">En hoeveel geld moet daarvoor in de begroting?</p></div>
+  <div><p style="font-size:31px;font-weight:700;color:var(--navy)">Klopt onze lijst eigenlijk nog?</p><p style="margin-top:8px;color:var(--soft)">De Excel-lijst is voor het laatst bijgewerkt in augustus.</p></div></div></section>
+
+<section><h2>Alles op één plek, per school en per lokaal</h2>
+  <p class="lead" style="max-width:980px">AssetTrack volgt hoe een stichting werkt. Je ziet alles samen, of alleen de school waar je bent.</p>
+  <div style="display:flex;align-items:stretch;gap:16px;margin-top:66px">
+  <div style="flex:1;background:var(--navy);color:white;border-radius:14px;padding:28px"><p style="font-weight:700;font-size:26px">Organisatie</p><p style="color:#b9c4d6;margin-top:8px">De stichting of het bestuur</p></div>
+  <div style="flex:1;background:#24407a;color:white;border-radius:14px;padding:28px"><p style="font-weight:700;font-size:26px">Locatie</p><p style="color:#cfdaf0;margin-top:8px">Een school, met eigen kleur en logo</p></div>
+  <div style="flex:1;background:var(--blue);color:white;border-radius:14px;padding:28px"><p style="font-weight:700;font-size:26px">Ruimte</p><p style="color:#e3ecff;margin-top:8px">Lokaal, kantoor of Chromebookkar</p></div>
+  <div style="flex:1;background:var(--pale);border-radius:14px;padding:28px"><p style="font-weight:700;font-size:26px;color:var(--navy)">Apparaat</p><p style="color:var(--soft);margin-top:8px">Met een vast nummer en een label</p></div></div>
+  <p style="margin-top:58px;color:var(--soft)">Chromebooks, laptops, digiborden, printers, tablets, telefoons en netwerkapparatuur.</p></section>
+
+<section><div class="split"><div><h2>Het dashboard zegt wat aandacht vraagt</h2><ul><li>Hoeveel apparaten er zijn en wat hun status is</li><li>Wat binnen zes maanden aan vervanging toe is</li><li>Welke meldingen nog open staan</li><li>Wat te laat terug is</li></ul></div><img class="shot" src="img/03-dashboard.jpg"></div></section>
+
+<section><div class="split"><div><h2>Elk apparaat heeft een eigen pagina</h2><ul><li>Serienummer, ruimte en gebruiker</li><li>Aankoop, garantie en vervangingsdatum</li><li>Foto's en gekoppelde apparaten</li><li>Wie wat heeft gewijzigd</li><li>Eigen velden, zoals “Aangeschaft met subsidie”</li></ul></div><img class="shot" src="img/08-asset-detail.jpg"></div></section>
+
+<section><div class="split"><div><h2>Begin met de lijst die je al hebt</h2><ul><li>Lijsten uit Intune en Google Workspace worden herkend</li><li>Een eigen Excel-lijst kan ook</li><li>Vooraf zie je per rij wat er gebeurt</li><li>Bestaande apparaten worden aangevuld, niet dubbel ingevoerd</li></ul></div><img class="shot" src="img/15-import-controle.jpg"></div></section>
+
+<section class="dark"><div style="display:grid;grid-template-columns:1fr 300px;gap:90px;height:100%;align-items:center"><div><h2>Scannen, plakken, klaar</h2><p class="lead">Labelen doe je in het lokaal zelf, met je telefoon.</p>
+  <ol><li>Kies in welke ruimte je bent</li><li>Scan het serienummer dat de fabrikant op het apparaat heeft gezet</li><li>Print het label en plak het op</li></ol>
+  <p style="margin-top:34px;color:#b9c4d6">Het apparaat staat dan meteen in de goede ruimte. Loopt er een telling, dan telt het direct mee.</p></div>
+  <img class="phone" src="img/51-scannen-labelen.jpg"></div></section>
+
+<section><div class="split"><div><h2>Labels voor de printer die je al hebt</h2><ul><li>Labelvellen van Avery voor een gewone printer</li><li>Labelprinters van Brother, Dymo en Zebra</li><li>Met QR-code of streepjescode</li><li>Scan een label en je ziet het apparaat, ook met de camera van je telefoon</li></ul></div><img class="shot" src="img/18-labels-voorbeeld.jpg"></div></section>
+
+<section><div class="split"><div><h2>De jaarlijkse telling is een rondje lopen</h2><p style="margin-top:22px">Scan de labels per lokaal. Daarna zie je:</p><ul style="margin-top:18px"><li>wat er is</li><li>wat ontbreekt</li><li>wat in een ander lokaal staat</li></ul><p style="margin-top:22px;color:var(--soft)">Met meer mensen tegelijk tellen kan ook.</p></div><img class="shot" src="img/45-inventarisatie-resultaat.jpg"></div></section>
+
+<section><div class="split"><div><h2>Uitlenen zonder zoekraken</h2><ul><li>Wie heeft het, en wanneer komt het terug</li><li>Voorwaarden en een handtekening op het scherm</li><li>Uitleenformulier om af te drukken</li><li>Een lijst van alles wat te laat is</li></ul></div><img class="shot" src="img/47-uitleen.jpg"></div></section>
+
+<section><div class="split"><div><h2>Kapot? Scan het label en meld het</h2><ul><li>De melding staat meteen bij het juiste apparaat</li><li>Bijhouden wie repareert en wat het kost</li><li>De historie laat zien of repareren nog loont</li><li>Desgewenst kan iedereen melden, zonder in te loggen</li></ul></div><img class="shot" src="img/50-melding.jpg"></div></section>
+
+<section><h2>Cijfers voor de begroting</h2><p class="lead">Acht rapporten, te filteren per school en te exporteren naar Excel (CSV) of PDF.</p>
+  <table><tr><th>Vraag</th><th>Rapport</th></tr>
+  <tr><td>Wat moeten we de komende tijd vervangen?</td><td>Vervanging komende periode</td></tr>
+  <tr><td>Waar zit geen garantie meer op?</td><td>Verlopen garanties</td></tr>
+  <tr><td>Hoe oud is onze apparatuur?</td><td>Afschrijvingsoverzicht</td></tr>
+  <tr><td>Wat staat er in welke school en welk lokaal?</td><td>Per locatie en per ruimte</td></tr>
+  <tr><td>Wat mag echt niet uitvallen?</td><td>Bedrijfskritische assets</td></tr></table>
+  <p style="margin-top:22px;color:var(--soft)">Daarnaast: volledig overzicht en per status.</p></section>
+
+<section><div class="split"><div><h2>Een mail voordat het te laat is</h2><p style="margin-top:22px">Elke week of maand een overzicht van:</p><ul style="margin-top:18px"><li>garanties die aflopen</li><li>apparaten die aan vervanging toe zijn</li><li>Chromebooks die geen updates meer krijgen</li><li>lange reparaties en te late uitleen</li></ul></div><img class="shot" src="img/46-herinneringen.jpg"></div></section>
+
+<section><div class="split"><div><h2>Oplossingen waar je ze nodig hebt</h2><ul><li>Leg handleidingen en oplossingen vast in de kennisbank</li><li>Koppel ze aan een soort of merk</li><li>Wie een label scant, ziet de uitleg die bij dat apparaat hoort</li></ul></div><img class="shot" src="img/23-kennisbank-artikel.jpg"></div></section>
+
+<section><div class="split"><div><h2>Iedereen ziet alleen wat hij nodig heeft</h2><ul><li>Rechten per school: bekijken of ook bewerken</li><li>Vier rollen: superadmin, admin, gebruiker en bezoeker</li><li>Per rol bepaal je wat die mag</li><li>Het logboek laat zien wie wat heeft gedaan</li></ul></div><img class="shot" src="img/26-rechtenbeheer.jpg"></div></section>
+
+<section class="dark"><h2>Gratis, en de gegevens blijven bij jullie</h2>
+  <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:54px;margin-top:64px">
+  <div><p style="font-size:30px;font-weight:700;color:var(--amber)">Kosten</p><p style="margin-top:12px">Geen licentie en geen abonnement. Je betaalt alleen je eigen webhosting en de labels.</p></div>
+  <div><p style="font-size:30px;font-weight:700;color:var(--amber)">Gegevens</p><p style="margin-top:12px">Alles staat op jullie eigen webhosting, met een backup die je zelf kunt maken en bewaren.</p></div>
+  <div><p style="font-size:30px;font-weight:700;color:var(--amber)">Techniek</p><p style="margin-top:12px">Gewone webhosting met PHP 8 en MySQL of MariaDB. Installeren gaat met een wizard.</p></div></div>
+  <p style="margin-top:70px;color:#b9c4d6">Open source onder de MIT-licentie: iedereen mag de code bekijken, gebruiken en aanpassen.</p></section>
+
+<section><h2>Zo begin je op één school</h2>
+  <ol style="display:grid;grid-template-columns:1fr 1fr;gap:26px 64px;margin-top:54px">
+  <li><b>Kies een kleine locatie als proef.</b><br>Maak daar de lokalen en karren aan.</li>
+  <li><b>Haal de lijsten op</b><br>uit Intune, Google Workspace of Excel, en importeer ze.</li>
+  <li><b>Loop de lokalen langs.</b><br>Scan, label en vul aan wat ontbreekt.</li>
+  <li><b>Zoek uit wat niet gevonden is</b><br>en rond de telling af.</li>
+  <li><b>Zet de herinneringen aan.</b><br>Vanaf dan houdt de lijst je op de hoogte.</li>
+  <li><b>Doe de volgende school.</b></li></ol></section>
+
+<section class="dark"><div style="display:grid;grid-template-columns:1fr 260px;gap:80px;align-items:center;height:100%"><div><h1 style="font-size:64px">Vragen?</h1>
+  <p style="font-size:29px;margin-top:30px">Meer lezen, downloaden en de handleiding:<br><b>peopledisplay.nl/assettrack</b></p>
+  <p style="font-size:29px;margin-top:26px">Mailen kan naar <b>info@peopledisplay.nl</b></p></div>
+  <div style="background:white;border-radius:16px;padding:22px"><div class="qr"></div></div></div></section>
+
+<script src="../../node_modules/qrcodejs/qrcode.min.js"></script>
+<script>
+document.querySelectorAll('section').forEach((s, i, all) => { if (i && i < all.length - 1) s.insertAdjacentHTML('beforeend', '<span class="nr">' + (i + 1) + '</span>'); });
+document.querySelectorAll('.qr').forEach((el) => new QRCode(el, { text: 'https://www.peopledisplay.nl/assettrack/', width: 600, height: 600, colorDark: '#1a2332', correctLevel: QRCode.CorrectLevel.M }));
+</script></body></html>

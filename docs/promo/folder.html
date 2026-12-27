@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="nl"><head><meta charset="utf-8"><title>AssetTrack: folder</title>
+<link rel="stylesheet" href="promo.css">
+<style>
+/* Two A4 pages, printed double-sided. The panel that folds inside is 3 mm narrower than the others. */
+@page { size: 297mm 210mm; margin: 0; }
+.sheet { width: 297mm; height: 210mm; display: grid; overflow: hidden; break-after: page; } .sheet:last-of-type { break-after: auto; }
+.out { grid-template-columns: 97mm 100mm 100mm; } .in { grid-template-columns: 100mm 100mm 97mm; }
+.p { padding: 13mm 10mm 11mm; height: 210mm; overflow: hidden; display: flex; flex-direction: column; background: white; }
+h2 { font-size: 19pt; line-height: 1.12; letter-spacing: -.02em; color: var(--navy); }
+h3 { font-size: 12.5pt; color: var(--navy); margin-bottom: .8mm; }
+p, li { font-size: 10.8pt; line-height: 1.45; }
+.b { margin-top: 5.5mm; }
+.shot { width: 100%; border-radius: 2mm; margin-top: 5mm; }
+.navy { background: var(--navy); color: white; } .navy h2, .navy h3 { color: white; }
+.pale { background: var(--pale); }
+ol { list-style: none; counter-reset: s; margin-top: 6mm; } ol li { counter-increment: s; position: relative; padding-left: 10mm; margin-bottom: 5mm; }
+ol li::before { content: counter(s); position: absolute; left: 0; top: 0; width: 6.6mm; height: 6.6mm; border-radius: 50%; background: var(--blue); color: white; font-weight: 700; font-size: 10pt; display: grid; place-items: center; }
+</style></head><body>
+
+<div class="sheet out">
+  <div class="p pale"><h2>Zelf aan de slag</h2>
+    <ol><li><h3>Download AssetTrack</h3><p>Gratis, via peopledisplay.nl/assettrack.</p></li>
+    <li><h3>Zet het op je webhosting</h3><p>Pak de zip uit op je eigen domein of subdomein.</p></li>
+    <li><h3>Maak een database aan</h3><p>Dat doe je in het beheerpaneel van je hosting.</p></li>
+    <li><h3>Doorloop de wizard</h3><p>Die maakt alles klaar en je eerste account aan.</p></li>
+    <li><h3>Importeer je lijst</h3><p>Uit Intune, Google Workspace of Excel.</p></li></ol>
+    <div style="margin-top:auto"><h3>Wat heb je nodig?</h3><p>Gewone webhosting met PHP 8 en MySQL of MariaDB. Een eigen server is niet nodig.</p></div></div>
+
+  <div class="p"><h2>Gratis, zonder kleine lettertjes</h2>
+    <p class="b">AssetTrack kost niets en heeft geen abonnement. De code is open source (MIT). Je gegevens staan op je eigen webhosting en nergens anders.</p>
+    <p class="b">Bij AssetTrack hoort een Nederlandse handleiding met schermafbeeldingen.</p>
+    <div style="margin-top:auto;display:grid;grid-template-columns:27mm 1fr;gap:5mm;align-items:center"><div class="qr"></div><div><h3>Lees meer en download</h3><p>peopledisplay.nl/assettrack</p></div></div>
+    <p style="margin-top:9mm;padding-top:5mm;border-top:1px solid var(--line)"><b>Peopledisplay</b><br>info@peopledisplay.nl</p></div>
+
+  <div class="p navy" style="position:relative"><p style="font-size:29pt;font-weight:700;letter-spacing:-.03em;margin-top:12mm">AssetTrack</p>
+    <p style="font-size:16pt;line-height:1.3;margin-top:5mm">Weten welke ICT-apparaten je hebt, waar ze staan en wat er vervangen moet worden</p>
+    <p style="color:var(--amber);font-size:11.5pt;margin-top:6mm">Gratis, voor scholen en kleine organisaties</p>
+    <img src="img/03-dashboard.jpg" style="position:absolute;left:10mm;top:117mm;width:150mm;border-radius:2.5mm"></div>
+</div>
+
+<div class="sheet in">
+  <div class="p"><h2>Alles op één plek</h2>
+    <p class="b">Chromebooks, laptops, digiborden en printers: per school en per lokaal zie je wat er staat, van wie het is en hoe oud het is.</p>
+    <img class="shot" src="img/08-asset-detail.jpg" style="height:52mm">
+    <div class="b"><h3>Begin met wat je hebt</h3><p>Lijsten uit Intune en Google Workspace worden herkend. Vooraf zie je wat er gebeurt.</p></div>
+    <div class="b"><h3>Meerdere scholen</h3><p>Eén systeem voor de hele stichting. Collega's zien alleen de scholen die je hun toewijst.</p></div>
+    <div class="b"><h3>Kennisbank</h3><p>De juiste uitleg verschijnt vanzelf bij het juiste apparaat.</p></div></div>
+
+  <div class="p pale"><h2>Scannen, labelen en tellen</h2>
+    <p class="b">Loop met je telefoon langs de lokalen. Scan het serienummer, print het label en plak het op.</p>
+    <img src="img/51-scannen-labelen.jpg" style="width:47mm;height:79mm;object-fit:cover;object-position:top;border-radius:4mm;border:1.2mm solid #0f1724;margin:6mm auto 0">
+    <div class="b"><h3>Labels voor je eigen printer</h3><p>Avery-vellen, of een labelprinter van Brother, Dymo of Zebra. Met QR-code of streepjescode.</p></div>
+    <div class="b"><h3>De jaarlijkse telling</h3><p>Scan de labels en je ziet wat er is, wat ontbreekt en wat in een ander lokaal staat.</p></div></div>
+
+  <div class="p"><h2>Grip op wat komt</h2>
+    <div class="b"><h3>Uitlenen</h3><p>Met inleverdatum en handtekening. Je ziet direct wat te laat is.</p></div>
+    <div class="b"><h3>Defecten en reparaties</h3><p>Scan het label en meld wat er kapot is. Houd bij wie repareert en wat het kost.</p></div>
+    <div class="b"><h3>Rapporten voor de begroting</h3><p>Wat moet er vervangen worden, en waar zit geen garantie meer op? Exporteer naar Excel of PDF.</p></div>
+    <div class="b"><h3>Herinneringen</h3><p>Een mail als garanties aflopen of Chromebooks geen updates meer krijgen.</p></div>
+    <img class="shot" src="img/20-rapport-per-ruimte.jpg" style="margin-top:auto"></div>
+</div>
+<script src="../../node_modules/qrcodejs/qrcode.min.js"></script>
+<script>document.querySelectorAll('.qr').forEach((el) => new QRCode(el, { text: 'https://www.peopledisplay.nl/assettrack/', width: 600, height: 600, colorDark: '#1a2332', correctLevel: QRCode.CorrectLevel.M }));</script>
+</body></html>
